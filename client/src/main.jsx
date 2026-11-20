@@ -5,6 +5,8 @@ import { Toaster } from 'react-hot-toast';
 import { registerSW } from 'virtual:pwa-register';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import AuthenticatedApp from './components/AuthenticatedApp';
+import ConversationListPage from './pages/ConversationListPage';
 import LoginPage from './pages/LoginPage';
 import ChatPage from './pages/ChatPage';
 import { getSavedTheme, THEMES } from './utils/themes';
@@ -25,7 +27,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
+          <Route path="/" element={<ProtectedRoute><AuthenticatedApp /></ProtectedRoute>}>
+            <Route index element={<ConversationListPage />} />
+            <Route path="chat/:conversationId" element={<ChatPage />} />
+          </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <Toaster position="top-center" toastOptions={{ duration: 3500 }} />

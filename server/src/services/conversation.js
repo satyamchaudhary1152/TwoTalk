@@ -1,6 +1,7 @@
 import { Conversation } from '../models/Conversation.js';
 import { User } from '../models/User.js';
 import { env } from '../config/env.js';
+import { getUserHistoryCutoff } from './messageVisibility.js';
 
 export async function getPrivateConversation() {
   const allowedUsernames = (await User.find({ username: { $in: env.allowedAccounts.map((account) => account.username) } })
@@ -36,4 +37,56 @@ export async function assertConversationAccess(conversationId, userId) {
     throw error;
   }
   return conversation;
+}
+
+export async function clearHistoryForUser(conversation, userId) {
+  const cutoffAt = new Date();
+  const cutoffPath = `historyCutoffs.${String(userId)}`;
+  await Conversation.updateOne(
+    { _id: conversation._id, participants: userId },
+    { $max: { [cutoffPath]: cutoffAt } }
+  );
+  const updated = await Conversation.findById(conversation._id).select('historyCutoffs bothHistoryCutoff');
+  return getUserHistoryCutoff(updated, userId);
+}
+
+export async function clearAllHistoryForUser(userId) {
+  const cutoffAt = new Date();
+  const cutoffPath = `historyCutoffs.${String(userId)}`;
+  await Conversation.updateMany(
+    { participants: userId },
+    { $max: { [cutoffPath]: cutoffAt } }
+  );
+  const conversations = await Conversation.find({ participants: userId }).select('_id historyCutoffs');
+  return {
+    cutoffAt,
+    conversations: conversations.map((conversation) => ({
+      _id: conversation._id,
+      cutoffAt: getUserHistoryCutoff(conversation, userId)
+    }))
+  };
+}
+
+export async function clearHistoryForBoth(conversation) {
+  const cutoffAt = new Date();
+  await Conversation.updateOne(
+    { _id: conversation._id },
+    {
+      $max: { bothHistoryCutoff: cutoffAt },
+      $set: { lastMessage: null, lastMessageAt: null }
+    }
+  );
+  const updated = await Conversation.findById(conversation._id).select('bothHistoryCutoff');
+  return updated.bothHistoryCutoff;
+}
+
+export async function nextMessageCreatedAt(conversationId) {
+  const conversation = await Conversation.findById(conversationId).select('historyCutoffs bothHistoryCutoff');
+  const cutoffs = [
+    ...(conversation?.historyCutoffs?.values() ?? []),
+    conversation?.bothHistoryCutoff
+  ].filter(Boolean);
+  const latestCutoff = cutoffs.reduce((latest, cutoff) => cutoff > latest ? cutoff : latest, new Date(0));
+  const now = new Date();
+  return now > latestCutoff ? now : new Date(latestCutoff.getTime() + 1);
 }

@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { Conversation } from '../models/Conversation.js';
+import { Message } from '../models/Message.js';
 import { createCallMessage, serializeMessage } from '../services/messages.js';
+import { isMessageVisibleToUser } from '../services/messageVisibility.js';
 
 const activeCalls = new Map();
 const roomName = (conversationId) => `conversation:${conversationId}`;
@@ -49,7 +52,16 @@ function callFor(conversationId, callId, userId) {
 async function writeCallLog(io, conversation, call, status) {
   try {
     const message = await createCallMessage({ conversation, call, status });
-    io.to(roomName(String(conversation._id))).emit('call:log', serializeMessage(message));
+    const [currentMessage, currentConversation] = await Promise.all([
+      Message.findById(message._id),
+      Conversation.findById(conversation._id).select('historyCutoffs bothHistoryCutoff')
+    ]);
+    const payload = serializeMessage(currentMessage ?? message);
+    for (const participantId of conversation.participants) {
+      if (isMessageVisibleToUser(currentMessage, currentConversation, participantId)) {
+        io.to(userRoom(String(participantId))).emit('call:log', payload);
+      }
+    }
   } catch (error) {
     console.error('Unable to persist call history:', error);
   }

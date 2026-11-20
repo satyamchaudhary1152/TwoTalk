@@ -1,14 +1,54 @@
 import { Message } from '../models/Message.js';
+import { Conversation } from '../models/Conversation.js';
+import { nextMessageCreatedAt } from './conversation.js';
+import { visibleMessagesFilter } from './messageVisibility.js';
+
+async function ensureMessageIsAfterHistoryCutoffs(message) {
+  let current = message;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const conversation = await Conversation.findById(current.conversationId).select('historyCutoffs bothHistoryCutoff');
+    if (!conversation) throw new Error('The private conversation is unavailable.');
+    const cutoffs = [
+      ...(conversation.historyCutoffs?.values() ?? []),
+      conversation.bothHistoryCutoff
+    ].filter(Boolean);
+    const latestCutoff = cutoffs.reduce((latest, cutoff) => cutoff > latest ? cutoff : latest, new Date(0));
+    if (current.createdAt > latestCutoff) return current;
+
+    const advanced = await Message.findOneAndUpdate(
+      { _id: current._id, createdAt: current.createdAt },
+      { $set: { createdAt: new Date(latestCutoff.getTime() + 1) } },
+      { new: true }
+    );
+    current = advanced ?? await Message.findById(current._id);
+    if (!current) throw new Error('The message could not be updated.');
+  }
+  throw new Error('Unable to place the message after the conversation history cutoff.');
+}
+
+async function updateConversationLatest(conversation, message) {
+  await Conversation.updateOne({
+    _id: conversation._id,
+    $and: [
+      { $or: [{ bothHistoryCutoff: null }, { bothHistoryCutoff: { $lt: message.createdAt } }] },
+      { $or: [{ lastMessageAt: null }, { lastMessageAt: { $lte: message.createdAt } }] }
+    ]
+  }, {
+    $set: { lastMessage: message._id, lastMessageAt: message.createdAt }
+  });
+}
 
 export async function createMessage({ conversation, senderId, type, text = '', image = null, clientMessageId, status = 'sent' }) {
   const existing = await Message.findOne({ senderId, clientMessageId });
   if (existing) return existing;
 
+  const createdAt = await nextMessageCreatedAt(conversation._id);
   let message;
   try {
     message = await Message.create({
       conversationId: conversation._id,
       senderId,
+      createdAt,
       type,
       text,
       imageUrl: image?.url ?? '',
@@ -22,9 +62,8 @@ export async function createMessage({ conversation, senderId, type, text = '', i
     if (!duplicate) throw error;
     return duplicate;
   }
-  conversation.lastMessage = message._id;
-  conversation.lastMessageAt = message.createdAt;
-  await conversation.save();
+  message = await ensureMessageIsAfterHistoryCutoffs(message);
+  await updateConversationLatest(conversation, message);
   return message;
 }
 
@@ -32,12 +71,14 @@ export async function createCallMessage({ conversation, call, status }) {
   const durationSeconds = call.connectedAt
     ? Math.max(0, Math.floor((Date.now() - call.connectedAt) / 1000))
     : 0;
+  const createdAt = await nextMessageCreatedAt(conversation._id);
   const message = await Message.findOneAndUpdate(
     { callId: call.callId },
     {
       $setOnInsert: {
         conversationId: conversation._id,
         senderId: call.callerId,
+        createdAt,
         type: 'call',
         callId: call.callId,
         callType: call.type,
@@ -48,10 +89,24 @@ export async function createCallMessage({ conversation, call, status }) {
     },
     { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
   );
-  conversation.lastMessage = message._id;
-  conversation.lastMessageAt = message.createdAt;
-  await conversation.save();
-  return message;
+  const current = await ensureMessageIsAfterHistoryCutoffs(message);
+  await updateConversationLatest(conversation, current);
+  return current;
+}
+
+export async function refreshConversationLatest(conversationId, deletedMessageId) {
+  const conversation = await Conversation.findById(conversationId).select('bothHistoryCutoff');
+  if (!conversation) return;
+  const visibleFilter = {
+    conversationId,
+    deletedForBothAt: null,
+    ...(conversation.bothHistoryCutoff ? { createdAt: { $gt: conversation.bothHistoryCutoff } } : {})
+  };
+  const latest = await Message.findOne(visibleFilter).sort({ createdAt: -1, _id: -1 }).select('_id createdAt');
+  await Conversation.updateOne(
+    { _id: conversationId, lastMessage: deletedMessageId },
+    { $set: { lastMessage: latest?._id ?? null, lastMessageAt: latest?.createdAt ?? null } }
+  );
 }
 
 export function serializeMessage(message) {

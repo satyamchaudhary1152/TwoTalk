@@ -18,6 +18,8 @@ const messageSchema = new mongoose.Schema({
   durationSeconds: { type: Number, min: 0, default: 0 },
   status: { type: String, enum: ['sent', 'delivered', 'read'], default: 'sent' },
   reactions: { type: [reactionSchema], default: [] },
+  hiddenFor: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: [] },
+  deletedForBothAt: { type: Date, default: null },
   clientMessageId: { type: String, required: true, maxlength: 100 }
 }, { timestamps: true });
 

@@ -11,7 +11,9 @@ const conversationSchema = new mongoose.Schema({
     }
   },
   lastMessage: { type: mongoose.Schema.Types.ObjectId, ref: 'Message', default: null },
-  lastMessageAt: { type: Date, default: null }
+  lastMessageAt: { type: Date, default: null },
+  historyCutoffs: { type: Map, of: Date, default: () => new Map() },
+  bothHistoryCutoff: { type: Date, default: null }
 }, { timestamps: true });
 
 conversationSchema.index({ participants: 1 });

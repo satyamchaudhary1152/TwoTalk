@@ -2,13 +2,21 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../middleware/auth.js';
 import { getPrivateConversation, assertConversationAccess } from '../services/conversation.js';
-import { createMessage, serializeMessage } from '../services/messages.js';
+import {
+  createMessage,
+  refreshConversationLatest,
+  serializeMessage
+} from '../services/messages.js';
 import { Message } from '../models/Message.js';
-import { emitToConversation, isUserConnected } from '../sockets/index.js';
+import { Conversation } from '../models/Conversation.js';
+import { isMessageVisibleToUser, visibleMessagesFilter } from '../services/messageVisibility.js';
+import { emitToConversation, emitToUser, isUserConnected } from '../sockets/index.js';
 
 const router = Router();
 router.use(authenticate);
 const allowedReactions = ['❤️', '😂', '😍', '👍', '😢', '🔥', '👏'];
+const objectIdPattern = /^[a-f\d]{24}$/i;
+const deleteScopeSchema = z.object({ scope: z.enum(['me', 'both']) }).strict();
 
 const newMessageSchema = z.discriminatedUnion('type', [
   z.object({
@@ -41,8 +49,14 @@ router.post('/', async (req, res, next) => {
       clientMessageId: input.clientMessageId,
       status: isUserConnected(recipientId) ? 'delivered' : 'sent'
     });
+    const currentConversation = await Conversation.findById(conversation._id).select('historyCutoffs bothHistoryCutoff');
+    if (!isMessageVisibleToUser(message, currentConversation, req.user._id)) {
+      return res.status(409).json({ error: 'This message is no longer available.' });
+    }
     const serialized = serializeMessage(message);
-    emitToConversation(conversation, 'receive_message', serialized, String(req.user._id));
+    if (isMessageVisibleToUser(message, currentConversation, recipientId)) {
+      emitToUser(recipientId, 'receive_message', serialized);
+    }
     res.status(201).json({ message: serialized });
   } catch (error) {
     next(error);
@@ -51,14 +65,37 @@ router.post('/', async (req, res, next) => {
 
 router.patch('/:id/read', async (req, res, next) => {
   try {
+    if (!objectIdPattern.test(req.params.id)) return res.status(400).json({ error: 'Invalid message ID.' });
     const conversation = await getPrivateConversation();
     await assertConversationAccess(conversation._id, req.user._id);
-    const message = await Message.findOne({ _id: req.params.id, conversationId: conversation._id });
-    if (!message) return res.status(404).json({ error: 'Message not found.' });
-    if (String(message.senderId) === String(req.user._id)) return res.status(400).json({ error: 'You cannot mark your own message as read.' });
-    message.status = 'read';
-    await message.save();
-    const payload = { messageId: String(message._id), status: message.status };
+    const visibleFilter = {
+      ...visibleMessagesFilter(conversation, req.user._id),
+      _id: req.params.id
+    };
+    const message = await Message.findOneAndUpdate({
+      ...visibleFilter,
+      senderId: { $ne: req.user._id },
+      status: { $ne: 'read' }
+    }, { $set: { status: 'read' } }, { new: true });
+    if (!message) {
+      const existing = await Message.findOne(visibleFilter);
+      if (!existing) return res.status(404).json({ error: 'Message not found.' });
+      if (String(existing.senderId) === String(req.user._id)) {
+        return res.status(400).json({ error: 'You cannot mark your own message as read.' });
+      }
+      return res.json({
+        messageId: String(existing._id),
+        status: existing.status,
+        readerId: String(req.user._id),
+        changed: false
+      });
+    }
+    const payload = {
+      messageId: String(message._id),
+      status: message.status,
+      readerId: String(req.user._id),
+      changed: true
+    };
     emitToConversation(conversation, 'message_read', payload);
     res.json(payload);
   } catch (error) {
@@ -68,19 +105,84 @@ router.patch('/:id/read', async (req, res, next) => {
 
 router.post('/:id/reactions', async (req, res, next) => {
   try {
+    if (!objectIdPattern.test(req.params.id)) return res.status(400).json({ error: 'Invalid message ID.' });
     const { emoji } = z.object({ emoji: z.enum(allowedReactions) }).strict().parse(req.body);
     const conversation = await getPrivateConversation();
     await assertConversationAccess(conversation._id, req.user._id);
-    const message = await Message.findOne({ _id: req.params.id, conversationId: conversation._id });
+    const message = await Message.findOne({
+      ...visibleMessagesFilter(conversation, req.user._id),
+      _id: req.params.id
+    });
     if (!message) return res.status(404).json({ error: 'Message not found.' });
     const existing = message.reactions.find((reaction) => String(reaction.userId) === String(req.user._id));
     if (existing?.emoji === emoji) message.reactions = message.reactions.filter((reaction) => String(reaction.userId) !== String(req.user._id));
     else if (existing) existing.emoji = emoji;
     else message.reactions.push({ userId: req.user._id, emoji });
     await message.save();
-    const payload = serializeMessage(message);
-    emitToConversation(conversation, 'message_reaction', payload);
+    const [currentMessage, currentConversation] = await Promise.all([
+      Message.findById(message._id),
+      Conversation.findById(conversation._id).select('historyCutoffs bothHistoryCutoff')
+    ]);
+    if (!isMessageVisibleToUser(currentMessage, currentConversation, req.user._id)) {
+      return res.status(404).json({ error: 'Message not found.' });
+    }
+    const payload = serializeMessage(currentMessage);
+    for (const participantId of conversation.participants) {
+      if (isMessageVisibleToUser(currentMessage, currentConversation, participantId)) {
+        emitToUser(participantId, 'message_reaction', payload);
+      }
+    }
     res.json({ message: payload });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/:id', async (req, res, next) => {
+  try {
+    if (!objectIdPattern.test(req.params.id)) return res.status(400).json({ error: 'Invalid message ID.' });
+    const { scope } = deleteScopeSchema.parse(req.body);
+    const conversation = await getPrivateConversation();
+    await assertConversationAccess(conversation._id, req.user._id);
+    const visibleFilter = {
+      ...visibleMessagesFilter(conversation, req.user._id),
+      _id: req.params.id
+    };
+
+    if (scope === 'me') {
+      const hidden = await Message.findOneAndUpdate(
+        visibleFilter,
+        { $addToSet: { hiddenFor: req.user._id } },
+        { new: true }
+      ).select('_id senderId status');
+      if (!hidden) return res.status(404).json({ error: 'Message not found.' });
+      const payload = {
+        conversationId: String(conversation._id),
+        messageId: String(hidden._id),
+        userId: String(req.user._id),
+        senderId: String(hidden.senderId),
+        status: hidden.status
+      };
+      emitToUser(req.user._id, 'message_hidden_for_user', payload);
+      return res.json(payload);
+    }
+
+    const deletedForBothAt = new Date();
+    const deleted = await Message.findOneAndUpdate(
+      { ...visibleFilter, deletedForBothAt: null },
+      { $set: { deletedForBothAt } },
+      { new: true }
+    ).select('_id senderId status');
+    if (!deleted) return res.status(404).json({ error: 'Message not found.' });
+    await refreshConversationLatest(conversation._id, deleted._id);
+    const payload = {
+      conversationId: String(conversation._id),
+      messageId: String(deleted._id),
+      senderId: String(deleted.senderId),
+      status: deleted.status
+    };
+    emitToConversation(conversation, 'message_deleted_for_both', payload);
+    return res.json(payload);
   } catch (error) {
     next(error);
   }

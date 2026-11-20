@@ -7,6 +7,7 @@ TwoTalk is a private real-time messaging application for exactly two preconfigur
 - No registration endpoint: login is restricted to the two identities configured on the server and created by the seed command.
 - Password hashing, HTTP-only JWT cookie, authenticated REST requests and sockets, CORS allowlisting, Helmet, and rate limits for login and upload.
 - Persisted text and image messages, chronological history with cursor pagination, idempotency IDs, delivery/read state, typing state, online presence, and per-message reactions.
+- Per-user message hiding, per-user conversation-history clearing, Delete for Both, and clear-all-for-me use persistent visibility markers; cleared history stays hidden while later messages can start a fresh visible history. Cloudinary assets are retained rather than deleted during message removal.
 - One-to-one audio and video calls using WebRTC for media and the authenticated Socket.IO connection for signaling; call history stores metadata only, never audio or video.
 - Incoming/outgoing call states, accept/decline, timeout/busy handling, call duration, mute/camera controls, mobile camera switching where supported, and media cleanup on disconnect.
 - Cloudinary uploads with a 5 MB default limit, an allowlist of image MIME types, file-signature checks, and server-side credentials.

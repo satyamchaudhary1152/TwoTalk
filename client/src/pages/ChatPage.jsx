@@ -1,18 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { io } from 'socket.io-client';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowDown, ArrowUp, Check, CheckCheck, MessageCircle, MoreHorizontal, Phone,
+  ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, MessageCircle, MoreHorizontal, Phone,
   PhoneCall, Plus, Send, Smile, Video, Wifi, WifiOff, X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
-import CallOverlay from '../components/CallOverlay';
-import InstallPrompt from '../components/InstallPrompt';
-import SettingsDialog from '../components/SettingsDialog';
+import ConfirmDialog from '../components/ConfirmDialog';
+import ContextMenu, { getMenuPosition } from '../components/ContextMenu';
 import { useAuth } from '../context/AuthContext';
-import useCall from '../hooks/useCall';
-import { api, socketUrl } from '../services/api';
-import { getSavedTheme, THEMES } from '../utils/themes';
+import { useAuthenticatedApp } from '../context/AuthenticatedAppContext';
+import { api } from '../services/api';
 
 const QUICK_REACTIONS = ['❤️', '😂', '😍', '👍', '😢', '🔥', '👏'];
 const MAX_IMAGE_SIZE_MB = Number(import.meta.env.VITE_MAX_IMAGE_SIZE_MB) || 5;
@@ -93,27 +91,40 @@ function sortAndMerge(current, incoming) {
 }
 
 export default function ChatPage() {
-  const { user, setUser, logout } = useAuth();
-  const [partner, setPartner] = useState(null);
-  const [conversationId, setConversationId] = useState(null);
+  const { user } = useAuth();
+  const {
+    conversation,
+    conversationLoading,
+    conversationError,
+    socket,
+    connected,
+    theme,
+    openSettings,
+    updateLatestMessage,
+    refreshConversation,
+    markConversationRead,
+    callControls
+  } = useAuthenticatedApp();
+  const { conversationId } = useParams();
+  const navigate = useNavigate();
+  const partner = conversation?.otherUser ?? null;
+  const conversationIsValid = String(conversation?._id ?? '') === conversationId;
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [cursor, setCursor] = useState(null);
-  const [socket, setSocket] = useState(null);
-  const [connected, setConnected] = useState(false);
   const [partnerTyping, setPartnerTyping] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [imagePreview, setImagePreview] = useState(null);
   const [imageViewer, setImageViewer] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(null);
-  const [theme, setTheme] = useState(getSavedTheme);
   const [showScrollDown, setShowScrollDown] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [reactionTarget, setReactionTarget] = useState(null);
+  const [actionMenu, setActionMenu] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const messagesRef = useRef([]);
   const scrollRef = useRef(null);
   const bottomRef = useRef(null);
@@ -121,30 +132,16 @@ export default function ChatPage() {
   const textRef = useRef(null);
   const typingTimer = useRef(null);
   const previousScroll = useRef(null);
-  const userRef = useRef(user);
-  userRef.current = user;
-  const callControls = useCall(socket, partner);
+  const longPressTimer = useRef(null);
+  const longPressTriggered = useRef(false);
+  const touchOrigin = useRef(null);
+  const hiddenMessageIds = useRef(new Set());
+  const historyCutoffRef = useRef(conversation?.historyCutoffAt ?? null);
+  historyCutoffRef.current = conversation?.historyCutoffAt ?? historyCutoffRef.current;
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem('twotalk-theme', theme);
-    const themeColor = THEMES.find((option) => option.id === theme)?.color;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor ?? '#101118');
-  }, [theme]);
-
-  useEffect(() => {
-    document.title = unreadCount ? `(${unreadCount}) TwoTalk` : 'TwoTalk — just us';
-    const clearUnread = () => {
-      if (document.visibilityState === 'visible') {
-        setUnreadCount(0);
-        const unread = messagesRef.current.filter((message) => message.senderId !== userRef.current._id && message.status !== 'read' && message._id);
-        Promise.all(unread.map((message) => api.patch(`/messages/${message._id}/read`, {})))
-          .catch((error) => toast.error(error.message));
-      }
-    };
-    document.addEventListener('visibilitychange', clearUnread);
-    return () => document.removeEventListener('visibilitychange', clearUnread);
-  }, [unreadCount]);
+    if (!conversationLoading && conversation && !conversationIsValid) navigate('/', { replace: true });
+  }, [conversation, conversationIsValid, conversationLoading, navigate]);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -154,22 +151,36 @@ export default function ChatPage() {
     if (imagePreview?.url.startsWith('blob:')) URL.revokeObjectURL(imagePreview.url);
   }, [imagePreview]);
 
+  useEffect(() => () => clearTimeout(longPressTimer.current), []);
+
   useEffect(() => {
+    if (!conversationIsValid || !conversation) return undefined;
     let active = true;
     async function loadInitial() {
+      setLoading(true);
+      const readPromise = document.visibilityState === 'visible'
+        ? markConversationRead(conversationId)
+        .then(() => true)
+        .catch((error) => {
+          if (active) toast.error(error.message);
+          return false;
+        })
+        : Promise.resolve(false);
       try {
-        const { conversation, otherUser } = await api.get('/conversations');
+        const page = await api.get(`/conversations/${conversationId}/messages?limit=40`);
         if (!active) return;
-        setConversationId(conversation._id);
-        setPartner(otherUser);
-        const page = await api.get(`/conversations/${conversation._id}/messages?limit=40`);
-        if (!active) return;
-        setMessages(page.messages);
+        setMessages(page.messages.filter((message) => (
+          !hiddenMessageIds.current.has(message._id)
+          && (!historyCutoffRef.current || new Date(message.createdAt) > new Date(historyCutoffRef.current))
+        )));
         setHasMore(page.hasMore);
         setCursor(page.nextCursor);
-        const unread = page.messages.filter((message) => message.senderId !== user._id && message.status !== 'read');
-        Promise.all(unread.map((message) => api.patch(`/messages/${message._id}/read`, {})))
-          .catch((error) => toast.error(error.message));
+        const markedRead = await readPromise;
+        if (active && markedRead) {
+          setMessages((list) => list.map((message) => message.senderId !== user._id
+            ? { ...message, status: 'read' }
+            : message));
+        }
       } catch (error) {
         toast.error(error.message);
       } finally {
@@ -178,44 +189,21 @@ export default function ChatPage() {
     }
     loadInitial();
     return () => { active = false; };
-  }, [user._id]);
+  }, [conversation?._id, conversationId, conversationIsValid, markConversationRead, user._id]);
 
   useEffect(() => {
-    if (!conversationId) return undefined;
-    const connection = io(socketUrl(), { withCredentials: true, reconnection: true, reconnectionAttempts: Infinity });
-    setSocket(connection);
-    connection.on('connect', () => {
-      setConnected(true);
-      connection.emit('join_conversation', conversationId, (result) => {
-        if (result?.error) toast.error(result.error);
-      });
-    });
-    connection.on('disconnect', () => {
-      setConnected(false);
+    if (!socket || !conversationIsValid) return undefined;
+    const connection = socket;
+    const onDisconnect = () => {
       setMessages((list) => list.map((message) => message.pending ? { ...message, pending: false, failed: true } : message));
-    });
-    connection.on('connect_error', (error) => {
-      setConnected(false);
-      if (error.message.includes('Unauthorized') || error.message.includes('expired')) {
-        toast.error('Your session expired. Please sign in again.');
-        logout().catch((logoutError) => toast.error(logoutError.message));
-      }
-    });
-    connection.on('receive_message', (message) => {
+    };
+    const onReceiveMessage = (message) => {
+      if (message._id && hiddenMessageIds.current.has(message._id)) return;
+      if (historyCutoffRef.current && new Date(message.createdAt) <= new Date(historyCutoffRef.current)) return;
       const currentMessages = messagesRef.current;
       setMessages((list) => sortAndMerge(list, [{ ...message, animateEmoji: true }]));
-      const isActive = document.visibilityState === 'visible';
-      if (message.senderId !== userRef.current._id) {
-        if (isActive) api.patch(`/messages/${message._id}/read`, {}).catch((error) => toast.error(error.message));
-        else setUnreadCount((count) => count + 1);
-        if (!isActive && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification(partner?.displayName ?? 'New message', {
-            body: message.type === 'image' ? 'Sent you a photo' : message.text,
-            icon: '/icons/icon-192.svg',
-            tag: message._id
-          });
-        }
-        if (isActive && currentMessages.length && scrollRef.current) {
+      if (message.senderId !== user._id) {
+        if (document.visibilityState === 'visible' && currentMessages.length && scrollRef.current) {
           const element = scrollRef.current;
           if (element.scrollHeight - element.scrollTop - element.clientHeight < 180) {
             requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
@@ -224,37 +212,96 @@ export default function ChatPage() {
       } else {
         requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
       }
-    });
-    connection.on('message_sent', (message) => setMessages((list) => sortAndMerge(list, [{
-      ...message,
-      animateEmoji: Boolean(emojiMessageClass(message.text))
-    }])));
-    connection.on('message_delivered', ({ messageId, status }) => {
+    };
+    const onMessageSent = (message) => {
+      if (message._id && hiddenMessageIds.current.has(message._id)) return;
+      if (historyCutoffRef.current && new Date(message.createdAt) <= new Date(historyCutoffRef.current)) return;
+      setMessages((list) => sortAndMerge(list, [{
+        ...message,
+        animateEmoji: Boolean(emojiMessageClass(message.text))
+      }]));
+    };
+    const onMessageDelivered = ({ messageId, status }) => {
       setMessages((list) => list.map((message) => message._id === messageId ? { ...message, status } : message));
-    });
-    connection.on('message_read', ({ messageId, status }) => {
+    };
+    const onMessageRead = ({ messageId, status }) => {
       setMessages((list) => list.map((message) => message._id === messageId ? { ...message, status } : message));
-    });
-    connection.on('message_reaction', (updated) => setMessages((list) => sortAndMerge(list, [updated])));
-    connection.on('call:log', (message) => setMessages((list) => sortAndMerge(list, [message])));
-    connection.on('user_online', ({ userId }) => {
-      if (userId === partner?._id) setPartner((value) => ({ ...value, isOnline: true }));
-    });
-    connection.on('user_offline', ({ userId, lastSeen }) => {
-      if (userId === partner?._id) setPartner((value) => ({ ...value, isOnline: false, lastSeen }));
-    });
-    connection.on('typing_start', ({ userId }) => {
+    };
+    const onConversationRead = ({ readerId }) => {
+      setMessages((list) => list.map((message) => message.senderId !== readerId
+        ? { ...message, status: 'read' }
+        : message));
+    };
+    const onMessageReaction = (updated) => setMessages((list) => sortAndMerge(list, [updated]));
+    const onCallLog = (message) => {
+      if (historyCutoffRef.current && new Date(message.createdAt) <= new Date(historyCutoffRef.current)) return;
+      setMessages((list) => sortAndMerge(list, [message]));
+    };
+    const onMessageHiddenForUser = ({ conversationId: eventConversationId, messageId, userId: affectedUserId }) => {
+      if (affectedUserId !== user._id || String(eventConversationId) !== conversationId) return;
+      hiddenMessageIds.current.add(messageId);
+      setMessages((list) => list.filter((message) => message._id !== messageId));
+    };
+    const onMessageDeletedForBoth = ({ conversationId: eventConversationId, messageId }) => {
+      if (String(eventConversationId) !== conversationId) return;
+      hiddenMessageIds.current.add(messageId);
+      setMessages((list) => list.filter((message) => message._id !== messageId));
+    };
+    const onConversationHistoryHidden = ({ conversationId: eventConversationId, userId: affectedUserId, cutoffAt }) => {
+      if (affectedUserId !== user._id || String(eventConversationId) !== conversationId) return;
+      const cutoff = historyCutoffRef.current && new Date(historyCutoffRef.current) > new Date(cutoffAt)
+        ? historyCutoffRef.current
+        : cutoffAt;
+      historyCutoffRef.current = cutoff;
+      setMessages((list) => list.filter((message) => new Date(message.createdAt) > new Date(cutoff)));
+    };
+    const onConversationHistoryCleared = ({ conversationId: eventConversationId, cutoffAt }) => {
+      if (String(eventConversationId) !== conversationId) return;
+      const cutoff = historyCutoffRef.current && new Date(historyCutoffRef.current) > new Date(cutoffAt)
+        ? historyCutoffRef.current
+        : cutoffAt;
+      historyCutoffRef.current = cutoff;
+      setMessages((list) => list.filter((message) => new Date(message.createdAt) > new Date(cutoff)));
+    };
+    const onTypingStart = ({ userId }) => {
       if (userId === partner?._id) setPartnerTyping(true);
-    });
-    connection.on('typing_stop', ({ userId }) => {
+    };
+    const onTypingStop = ({ userId }) => {
       if (userId === partner?._id) setPartnerTyping(false);
-    });
+    };
+
+    connection.on('disconnect', onDisconnect);
+    connection.on('receive_message', onReceiveMessage);
+    connection.on('message_sent', onMessageSent);
+    connection.on('message_delivered', onMessageDelivered);
+    connection.on('message_read', onMessageRead);
+    connection.on('conversation_read', onConversationRead);
+    connection.on('message_reaction', onMessageReaction);
+    connection.on('call:log', onCallLog);
+    connection.on('message_hidden_for_user', onMessageHiddenForUser);
+    connection.on('message_deleted_for_both', onMessageDeletedForBoth);
+    connection.on('conversation_history_hidden', onConversationHistoryHidden);
+    connection.on('conversation_history_cleared', onConversationHistoryCleared);
+    connection.on('typing_start', onTypingStart);
+    connection.on('typing_stop', onTypingStop);
     return () => {
-      connection.disconnect();
-      setSocket(null);
+      connection.off('disconnect', onDisconnect);
+      connection.off('receive_message', onReceiveMessage);
+      connection.off('message_sent', onMessageSent);
+      connection.off('message_delivered', onMessageDelivered);
+      connection.off('message_read', onMessageRead);
+      connection.off('conversation_read', onConversationRead);
+      connection.off('message_reaction', onMessageReaction);
+      connection.off('call:log', onCallLog);
+      connection.off('message_hidden_for_user', onMessageHiddenForUser);
+      connection.off('message_deleted_for_both', onMessageDeletedForBoth);
+      connection.off('conversation_history_hidden', onConversationHistoryHidden);
+      connection.off('conversation_history_cleared', onConversationHistoryCleared);
+      connection.off('typing_start', onTypingStart);
+      connection.off('typing_stop', onTypingStop);
       clearTimeout(typingTimer.current);
     };
-  }, [conversationId, partner?._id, partner?.displayName, logout]);
+  }, [conversationId, conversationIsValid, partner?._id, socket, user._id]);
 
   useLayoutEffect(() => {
     if (previousScroll.current && scrollRef.current) {
@@ -283,11 +330,12 @@ export default function ChatPage() {
         top: scrollRef.current.scrollTop
       };
       const page = await api.get(`/conversations/${conversationId}/messages?limit=40&before=${encodeURIComponent(cursor)}`);
-      setMessages((list) => sortAndMerge(list, page.messages));
+      setMessages((list) => sortAndMerge(list, page.messages.filter((message) => (
+        !hiddenMessageIds.current.has(message._id)
+        && (!historyCutoffRef.current || new Date(message.createdAt) > new Date(historyCutoffRef.current))
+      ))));
       setHasMore(page.hasMore);
       setCursor(page.nextCursor);
-      const unread = page.messages.filter((message) => message.senderId !== user._id && message.status !== 'read');
-      await Promise.all(unread.map((message) => api.patch(`/messages/${message._id}/read`, {})));
     } catch (error) {
       previousScroll.current = null;
       toast.error(error.message);
@@ -386,6 +434,7 @@ export default function ChatPage() {
         clientMessageId: crypto.randomUUID()
       });
       setMessages((list) => sortAndMerge(list, [result.message]));
+      updateLatestMessage(result.message);
       setImagePreview(null);
       toast.success('Photo sent');
       requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
@@ -423,16 +472,109 @@ export default function ChatPage() {
     }
   }, []);
 
-  async function handleLogout() {
-    try {
-      await logout();
-    } catch (error) {
-      toast.error(error.message);
+  const closeActionMenu = useCallback(() => setActionMenu(null), []);
+
+  function openMessageMenu(message, x, y) {
+    if (!message._id || message.pending) return;
+    setActionMenu({
+      messageId: message._id,
+      position: getMenuPosition(x, y, 2)
+    });
+  }
+
+  function onMessageContextMenu(message, event) {
+    event.preventDefault();
+    openMessageMenu(message, event.clientX, event.clientY);
+  }
+
+  function onMessageTouchStart(message, event) {
+    if (!message._id || message.pending || event.target.closest('button')) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    touchOrigin.current = { x: touch.clientX, y: touch.clientY };
+    longPressTimer.current = setTimeout(() => {
+      longPressTriggered.current = true;
+      openMessageMenu(message, touch.clientX, touch.clientY);
+      window.navigator.vibrate?.(18);
+    }, 550);
+  }
+
+  function onMessageTouchMove(event) {
+    const touch = event.touches[0];
+    if (!touch || !touchOrigin.current) {
+      clearTimeout(longPressTimer.current);
+      return;
+    }
+    if (Math.abs(touch.clientX - touchOrigin.current.x) > 10
+      || Math.abs(touch.clientY - touchOrigin.current.y) > 10) {
+      clearTimeout(longPressTimer.current);
+      touchOrigin.current = null;
     }
   }
 
-  if (loading) {
+  function onMessageTouchEnd() {
+    clearTimeout(longPressTimer.current);
+    touchOrigin.current = null;
+  }
+
+  function onMessageClick(event) {
+    if (!longPressTriggered.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    longPressTriggered.current = false;
+  }
+
+  async function deleteSelectedMessage() {
+    if (!confirmation) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/messages/${confirmation.messageId}`, { scope: confirmation.scope });
+      hiddenMessageIds.current.add(confirmation.messageId);
+      setMessages((list) => list.filter((message) => message._id !== confirmation.messageId));
+      setConfirmation(null);
+      toast.success(confirmation.scope === 'both' ? 'Message deleted for both of you' : 'Message deleted for you');
+      refreshConversation().catch((error) => toast.error(`Message deleted, but the conversation preview could not refresh: ${error.message}`));
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  const messageMenuItems = [
+    { label: 'Delete for me', danger: true, onSelect: () => setConfirmation({ messageId: actionMenu?.messageId, scope: 'me' }) },
+    { label: 'Delete for both', danger: true, onSelect: () => setConfirmation({ messageId: actionMenu?.messageId, scope: 'both' }) }
+  ];
+  const messageConfirmation = confirmation?.messageId
+    ? confirmation.scope === 'both'
+      ? {
+        title: 'Delete this message for both?',
+        message: 'This will remove the message from both participants’ histories. This action cannot be undone.',
+        confirmLabel: 'Delete for both'
+      }
+      : {
+        title: 'Delete this message for you?',
+        message: 'This message will be removed from your account only. The other person can still see it.',
+        confirmLabel: 'Delete for me'
+      }
+    : null;
+
+  if ((conversationLoading && !conversation) || (!conversation && !conversationError) || (conversationIsValid && loading)) {
     return <main className="app-loading"><span className="spinner" />Finding your conversation…</main>;
+  }
+  if (conversationError && !conversation) {
+    return (
+      <main className="app-loading">
+        <p>{conversationError}</p>
+        <button type="button" className="button conversation-retry" onClick={() => navigate('/')}>Back to conversations</button>
+      </main>
+    );
+  }
+  if (!conversationIsValid) {
+    return <main className="app-loading"><span className="spinner" />Returning to your conversations…</main>;
+  }
+  if (loading) {
+    return <main className="app-loading"><span className="spinner" />Loading your messages…</main>;
   }
 
   return (
@@ -441,9 +583,12 @@ export default function ChatPage() {
         <header className="chat-header">
           <div className="header-brand"><span className="brand-mark"><MessageCircle size={17} fill="currentColor" /></span><span>twotalk<span className="brand-dot">.</span></span></div>
           <div className="partner-heading">
+            <button type="button" className="chat-back-button icon-button" aria-label="Back to conversations" title="Back to conversations" onClick={() => navigate('/')}>
+              <ArrowLeft size={18} />
+            </button>
             <div className="partner-avatar-wrap"><Avatar user={partner} size="md" /><span className={`presence-dot ${partner?.isOnline ? 'online' : ''}`} /></div>
             <div className="partner-info">
-              <strong>{partner?.displayName ?? 'Your person'}{unreadCount > 0 && <span className="unread-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}</strong>
+              <strong>{partner?.displayName ?? 'Your person'}{conversation.unreadCount > 0 && <span className="unread-badge">{conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}</span>}</strong>
               <span className={partner?.isOnline ? 'online-label' : ''}>{partnerTyping ? <><i className="typing-dots"><b /><b /><b /></i> typing</> : partner?.isOnline ? 'Online now' : lastSeen}</span>
             </div>
           </div>
@@ -453,7 +598,7 @@ export default function ChatPage() {
             </div>
             <button type="button" className="icon-button call-header-button" aria-label="Start audio call" title="Start audio call" onClick={() => callControls.startCall('audio')} disabled={!connected || Boolean(callControls.call) || !partner}><Phone size={17} /></button>
             <button type="button" className="icon-button call-header-button" aria-label="Start video call" title="Start video call" onClick={() => callControls.startCall('video')} disabled={!connected || Boolean(callControls.call) || !partner}><Video size={17} /></button>
-            <button className="icon-button" aria-label="Open settings" onClick={() => setSettingsOpen(true)}><MoreHorizontal size={22} /></button>
+            <button className="icon-button" aria-label="Open settings" onClick={openSettings}><MoreHorizontal size={22} /></button>
           </div>
         </header>
 
@@ -487,13 +632,33 @@ export default function ChatPage() {
                     {newDay && <div className="date-divider"><span>{initials(message.createdAt)}</span></div>}
                     <div className={`message-row ${own ? 'message-own' : 'message-theirs'}`}>
                       {!own && <Avatar user={partner} size="xs" className="message-avatar" />}
-                      <article className={`message-bubble ${own ? 'bubble-own' : 'bubble-theirs'} ${message.pending ? 'bubble-pending' : ''}`}>
+                      <article
+                        className={`message-bubble ${own ? 'bubble-own' : 'bubble-theirs'} ${message.pending ? 'bubble-pending' : ''}`}
+                        onContextMenu={(event) => onMessageContextMenu(message, event)}
+                        onTouchStart={(event) => onMessageTouchStart(message, event)}
+                        onTouchMove={onMessageTouchMove}
+                        onTouchEnd={onMessageTouchEnd}
+                        onTouchCancel={onMessageTouchEnd}
+                        onClick={onMessageClick}
+                      >
                         {message._id && message.type !== 'call' && <>
                           <div className={`message-tools ${reactionTarget === messageKey ? 'reaction-tools-open' : ''}`}>
                             {QUICK_REACTIONS.map((emoji) => <button key={emoji} aria-label={`React with ${emoji}`} onClick={() => { setReaction(message, emoji); setReactionTarget(null); }}>{emoji}</button>)}
                           </div>
                           <button className="mobile-reaction-toggle" aria-label="Choose a reaction" onClick={() => setReactionTarget((target) => target === messageKey ? null : messageKey)}><Smile size={13} /></button>
                         </>}
+                        {message._id && <button
+                          type="button"
+                          className="message-menu-toggle"
+                          aria-label="Message actions"
+                          aria-haspopup="menu"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            const rect = event.currentTarget.getBoundingClientRect();
+                            openMessageMenu(message, rect.right, rect.bottom);
+                          }}
+                        ><MoreHorizontal size={17} /></button>}
                         {message.type === 'call'
                           ? <div className="call-log-content">
                             <span className={`call-log-icon ${message.callStatus === 'missed' || message.callStatus === 'failed' ? 'call-log-missed' : ''}`}>
@@ -562,24 +727,6 @@ export default function ChatPage() {
         <footer className="app-footer"><span>YOUR CONVERSATION, YOURS ALONE</span><span>✦</span><span>TWOTALK</span></footer>
       </div>
 
-      <InstallPrompt />
-      {callControls.call && <CallOverlay
-        call={callControls.call}
-        localStream={callControls.localStream}
-        remoteStream={callControls.remoteStream}
-        muted={callControls.muted}
-        cameraEnabled={callControls.cameraEnabled}
-        cameras={callControls.cameras}
-        durationSeconds={callControls.durationSeconds}
-        onAccept={callControls.acceptCall}
-        onDecline={callControls.declineCall}
-        onEnd={callControls.closeCall}
-        onDismiss={callControls.dismissCall}
-        onToggleMicrophone={callControls.toggleMicrophone}
-        onToggleCamera={callControls.toggleCamera}
-        onSwitchCamera={callControls.switchCamera}
-      />}
-      {settingsOpen && <SettingsDialog user={user} onClose={() => setSettingsOpen(false)} onUserUpdated={setUser} theme={theme} onThemeChange={setTheme} onLogout={handleLogout} />}
       {imagePreview && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && uploadProgress === null) setImagePreview(null); }}>
         <section className="image-preview-card" role="dialog" aria-modal="true" aria-label="Preview image">
           <div className="dialog-heading"><div><span className="eyebrow">A LITTLE MOMENT</span><h2>Send a photo</h2></div><button className="icon-button quiet" aria-label="Cancel" disabled={uploadProgress !== null} onClick={() => setImagePreview(null)}><X size={20} /></button></div>
@@ -594,6 +741,17 @@ export default function ChatPage() {
         <a className="viewer-download" href={imageViewer.replace('/image/upload/', '/image/upload/fl_attachment/')} download onClick={(event) => event.stopPropagation()}>Download</a>
         <img src={imageViewer} alt="Shared full size" onClick={(event) => event.stopPropagation()} />
       </div>}
+      {actionMenu && (
+        <ContextMenu items={messageMenuItems} position={actionMenu.position} onClose={closeActionMenu} />
+      )}
+      {messageConfirmation && (
+        <ConfirmDialog
+          {...messageConfirmation}
+          busy={deleting}
+          onConfirm={deleteSelectedMessage}
+          onCancel={() => !deleting && setConfirmation(null)}
+        />
+      )}
       {uploadProgress !== null && imagePreview && <div className="upload-status"><span className="spinner small" /> Uploading your photo · {uploadProgress}%</div>}
     </main>
   );

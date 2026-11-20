@@ -3,9 +3,11 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { User } from '../models/User.js';
+import { Conversation } from '../models/Conversation.js';
 import { Message } from '../models/Message.js';
 import { getPrivateConversation } from '../services/conversation.js';
 import { createMessage, serializeMessage } from '../services/messages.js';
+import { isMessageVisibleToUser, visibleMessagesFilter } from '../services/messageVisibility.js';
 import { socketUserIsAllowed } from '../middleware/auth.js';
 import { registerCallHandlers, terminateCallForUser } from './calls.js';
 
@@ -27,6 +29,11 @@ export function emitToConversation(conversation, event, payload, exceptUserId = 
   const room = io.to(roomName(String(conversation._id)));
   if (exceptUserId) room.except(userRoom(exceptUserId)).emit(event, payload);
   else room.emit(event, payload);
+}
+
+export function emitToUser(userId, event, payload) {
+  if (!io) return;
+  io.to(userRoom(String(userId))).emit(event, payload);
 }
 
 export function isUserConnected(userId) {
@@ -126,11 +133,18 @@ export function initializeSockets(httpServer) {
             clientMessageId: input.clientMessageId,
             status: recipientConnected ? 'delivered' : 'sent'
           });
+          const currentConversation = await Conversation.findById(conversation._id).select('historyCutoffs bothHistoryCutoff');
+          if (!isMessageVisibleToUser(message, currentConversation, userId)) {
+            acknowledge(callback, { error: 'This message is no longer available.' });
+            return;
+          }
           const serialized = serializeMessage(message);
-          socket.emit('message_sent', serialized);
-          socket.to(roomName(String(conversation._id))).emit('receive_message', serialized);
+          emitToUser(userId, 'message_sent', serialized);
+          if (isMessageVisibleToUser(message, currentConversation, otherUserId)) {
+            emitToUser(otherUserId, 'receive_message', serialized);
+          }
           acknowledge(callback, { message: serialized });
-          if (recipientConnected) socket.emit('message_delivered', { messageId: String(message._id), status: 'delivered' });
+          if (recipientConnected) emitToUser(userId, 'message_delivered', { messageId: String(message._id), status: 'delivered' });
         } catch (error) {
           acknowledge(callback, { error: error.name === 'ZodError' ? 'Invalid message.' : 'Message could not be sent.' });
         }
@@ -147,8 +161,10 @@ export function initializeSockets(httpServer) {
       }
       if (userConnections.has(String(otherUserId))) socket.emit('user_online', { userId: String(otherUserId) });
 
+      const currentConversation = await Conversation.findById(conversation._id).select('historyCutoffs bothHistoryCutoff');
+      if (!currentConversation) throw new Error('Private conversation is unavailable.');
       const pending = await Message.find({
-        conversationId: conversation._id,
+        ...visibleMessagesFilter(currentConversation, user._id),
         senderId: { $ne: user._id },
         status: 'sent'
       }).select('_id senderId');
