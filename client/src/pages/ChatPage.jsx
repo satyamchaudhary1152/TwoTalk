@@ -154,6 +154,16 @@ export default function ChatPage() {
   useEffect(() => () => clearTimeout(longPressTimer.current), []);
 
   useEffect(() => {
+    if (!reactionTarget) return undefined;
+    function dismissActionInterface(event) {
+      if (event.target.closest('.message-bubble.message-actions-open')) return;
+      setReactionTarget(null);
+    }
+    document.addEventListener('pointerdown', dismissActionInterface);
+    return () => document.removeEventListener('pointerdown', dismissActionInterface);
+  }, [reactionTarget]);
+
+  useEffect(() => {
     if (!conversationIsValid || !conversation) return undefined;
     let active = true;
     async function loadInitial() {
@@ -484,17 +494,20 @@ export default function ChatPage() {
 
   function onMessageContextMenu(message, event) {
     event.preventDefault();
+    if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) return;
     openMessageMenu(message, event.clientX, event.clientY);
   }
 
   function onMessageTouchStart(message, event) {
-    if (!message._id || message.pending || event.target.closest('button')) return;
+    longPressTriggered.current = false;
+    if (!message._id || message.pending
+      || event.target.closest('.message-tools, .message-menu-toggle, .mobile-reaction-toggle, .reaction-list, .message-meta button')) return;
     const touch = event.touches[0];
     if (!touch) return;
     touchOrigin.current = { x: touch.clientX, y: touch.clientY };
     longPressTimer.current = setTimeout(() => {
       longPressTriggered.current = true;
-      openMessageMenu(message, touch.clientX, touch.clientY);
+      setReactionTarget(message.clientMessageId ?? message._id);
       window.navigator.vibrate?.(18);
     }, 550);
   }
@@ -633,7 +646,7 @@ export default function ChatPage() {
                     <div className={`message-row ${own ? 'message-own' : 'message-theirs'}`}>
                       {!own && <Avatar user={partner} size="xs" className="message-avatar" />}
                       <article
-                        className={`message-bubble ${own ? 'bubble-own' : 'bubble-theirs'} ${message.pending ? 'bubble-pending' : ''}`}
+                        className={`message-bubble ${own ? 'bubble-own' : 'bubble-theirs'} ${message.pending ? 'bubble-pending' : ''} ${reactionTarget === messageKey ? 'message-actions-open' : ''}`}
                         onContextMenu={(event) => onMessageContextMenu(message, event)}
                         onTouchStart={(event) => onMessageTouchStart(message, event)}
                         onTouchMove={onMessageTouchMove}
@@ -655,6 +668,7 @@ export default function ChatPage() {
                           onClick={(event) => {
                             event.preventDefault();
                             event.stopPropagation();
+                            setReactionTarget(null);
                             const rect = event.currentTarget.getBoundingClientRect();
                             openMessageMenu(message, rect.right, rect.bottom);
                           }}
