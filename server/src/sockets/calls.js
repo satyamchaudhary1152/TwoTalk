@@ -1,0 +1,247 @@
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { createCallMessage, serializeMessage } from '../services/messages.js';
+
+const activeCalls = new Map();
+const roomName = (conversationId) => `conversation:${conversationId}`;
+const userRoom = (userId) => `user:${userId}`;
+const acknowledge = (callback, response) => {
+  if (typeof callback === 'function') callback(response);
+};
+const callIdSchema = z.object({ callId: z.string().uuid() }).strict();
+const initiateSchema = z.object({
+  requestId: z.string().uuid(),
+  type: z.enum(['audio', 'video'])
+}).strict();
+const descriptionSchema = z.object({
+  callId: z.string().uuid(),
+  description: z.object({
+    type: z.enum(['offer', 'answer']),
+    sdp: z.string().min(1).max(128_000)
+  }).strict()
+}).strict();
+const candidateSchema = z.object({
+  callId: z.string().uuid(),
+  candidate: z.object({
+    candidate: z.string().min(1).max(4096),
+    sdpMid: z.string().max(256).nullable().optional(),
+    sdpMLineIndex: z.number().int().min(0).nullable().optional(),
+    usernameFragment: z.string().max(256).nullable().optional()
+  }).strict()
+}).strict();
+const endSchema = z.object({
+  callId: z.string().uuid(),
+  reason: z.enum(['user-ended', 'cancelled', 'connection-lost', 'page-closed']).optional()
+}).strict();
+const timeoutMs = 45_000;
+
+function otherParticipant(conversation, userId) {
+  return String(conversation.participants.find((participant) => String(participant) !== userId));
+}
+
+function callFor(conversationId, callId, userId) {
+  const call = activeCalls.get(String(conversationId));
+  if (!call || call.callId !== callId) return null;
+  if (String(call.callerId) !== userId && String(call.calleeId) !== userId) return null;
+  return call;
+}
+
+async function writeCallLog(io, conversation, call, status) {
+  try {
+    const message = await createCallMessage({ conversation, call, status });
+    io.to(roomName(String(conversation._id))).emit('call:log', serializeMessage(message));
+  } catch (error) {
+    console.error('Unable to persist call history:', error);
+  }
+}
+
+function finishCall(io, conversation, call, status, reason) {
+  const conversationId = String(conversation._id);
+  if (activeCalls.get(conversationId) !== call) return false;
+  activeCalls.delete(conversationId);
+  clearTimeout(call.ringTimer);
+  clearTimeout(call.connectionTimer);
+
+  const payload = { callId: call.callId, status, reason };
+  io.to(userRoom(String(call.callerId))).emit('call:end', payload);
+  io.to(userRoom(String(call.calleeId))).emit('call:end', payload);
+  if (reason === 'timeout') {
+    io.to(userRoom(String(call.callerId))).emit('call:timeout', payload);
+    io.to(userRoom(String(call.calleeId))).emit('call:timeout', payload);
+  }
+  void writeCallLog(io, conversation, call, status);
+  return true;
+}
+
+function persistImmediateCallLog(io, conversation, call, status) {
+  void writeCallLog(io, conversation, call, status);
+}
+
+export function registerCallHandlers({ io, socket, conversation, user, isUserConnected }) {
+  const userId = String(user._id);
+  const conversationId = String(conversation._id);
+  const calleeId = otherParticipant(conversation, userId);
+
+  socket.on('call:initiate', (raw, callback) => {
+    let input;
+    try {
+      input = initiateSchema.parse(raw);
+    } catch {
+      acknowledge(callback, { ok: false, error: 'Invalid call request.' });
+      return;
+    }
+
+    const existing = activeCalls.get(conversationId);
+    if (existing || !isUserConnected(calleeId)) {
+      const reason = existing ? 'busy' : 'offline';
+      socket.emit('call:busy', { requestId: input.requestId, reason });
+      acknowledge(callback, { ok: false, reason });
+      const failedAttempt = {
+        callId: randomUUID(),
+        callerId: userId,
+        calleeId,
+        type: input.type,
+        connectedAt: null
+      };
+      persistImmediateCallLog(io, conversation, failedAttempt, existing ? 'busy' : 'unavailable');
+      return;
+    }
+
+    const call = {
+      callId: randomUUID(),
+      callerId: userId,
+      calleeId,
+      type: input.type,
+      phase: 'ringing',
+      connectedAt: null,
+      ringTimer: null,
+      connectionTimer: null
+    };
+    activeCalls.set(conversationId, call);
+    call.ringTimer = setTimeout(() => finishCall(io, conversation, call, 'missed', 'timeout'), timeoutMs);
+    call.ringTimer.unref?.();
+
+    acknowledge(callback, { ok: true, callId: call.callId, status: 'ringing' });
+    io.to(userRoom(calleeId)).emit('call:incoming', {
+      callId: call.callId,
+      type: call.type,
+      createdAt: new Date().toISOString(),
+      caller: {
+        _id: userId,
+        displayName: user.displayName,
+        profilePicture: user.profilePicture
+      }
+    });
+  });
+
+  socket.on('call:accept', (raw, callback) => {
+    try {
+      const { callId } = callIdSchema.parse(raw);
+      const call = callFor(conversationId, callId, userId);
+      if (!call || String(call.calleeId) !== userId || call.phase !== 'ringing') {
+        acknowledge(callback, { ok: false, error: 'This call can no longer be accepted.' });
+        return;
+      }
+      clearTimeout(call.ringTimer);
+      call.phase = 'connecting';
+      call.connectionTimer = setTimeout(() => finishCall(io, conversation, call, 'failed', 'connection-timeout'), timeoutMs);
+      call.connectionTimer.unref?.();
+      acknowledge(callback, { ok: true });
+      io.to(userRoom(String(call.callerId))).emit('call:accept', {
+        callId,
+        callee: {
+          _id: userId,
+          displayName: user.displayName,
+          profilePicture: user.profilePicture
+        }
+      });
+    } catch {
+      acknowledge(callback, { ok: false, error: 'Invalid call response.' });
+    }
+  });
+
+  socket.on('call:decline', (raw, callback) => {
+    try {
+      const { callId } = callIdSchema.parse(raw);
+      const call = callFor(conversationId, callId, userId);
+      if (!call || String(call.calleeId) !== userId || call.phase !== 'ringing') {
+        acknowledge(callback, { ok: false, error: 'This call can no longer be declined.' });
+        return;
+      }
+      acknowledge(callback, { ok: true });
+      finishCall(io, conversation, call, 'declined', 'declined');
+    } catch {
+      acknowledge(callback, { ok: false, error: 'Invalid call response.' });
+    }
+  });
+
+  socket.on('call:offer', (raw, callback) => relaySignal({
+    io, socket, raw, callback, schema: descriptionSchema, conversationId, userId, event: 'call:offer', allowedPhases: ['connecting']
+  }));
+  socket.on('call:answer', (raw, callback) => relaySignal({
+    io, socket, raw, callback, schema: descriptionSchema, conversationId, userId, event: 'call:answer', allowedPhases: ['connecting']
+  }));
+  socket.on('call:ice-candidate', (raw, callback) => relaySignal({
+    io, socket, raw, callback, schema: candidateSchema, conversationId, userId, event: 'call:ice-candidate', allowedPhases: ['connecting']
+  }));
+
+  socket.on('call:connected', (raw, callback) => {
+    try {
+      const { callId } = callIdSchema.parse(raw);
+      const call = callFor(conversationId, callId, userId);
+      if (!call || !['connecting', 'connected'].includes(call.phase)) {
+        acknowledge(callback, { ok: false, error: 'Call is not connecting.' });
+        return;
+      }
+      if (call.phase !== 'connected') {
+        call.phase = 'connected';
+        call.connectedAt = Date.now();
+        clearTimeout(call.connectionTimer);
+        io.to(userRoom(String(call.callerId))).emit('call:connected', { callId, connectedAt: call.connectedAt });
+        io.to(userRoom(String(call.calleeId))).emit('call:connected', { callId, connectedAt: call.connectedAt });
+      }
+      acknowledge(callback, { ok: true });
+    } catch {
+      acknowledge(callback, { ok: false, error: 'Invalid call state.' });
+    }
+  });
+
+  socket.on('call:end', (raw, callback) => {
+    try {
+      const input = endSchema.parse(raw);
+      const call = callFor(conversationId, input.callId, userId);
+      if (!call) {
+        acknowledge(callback, { ok: false, error: 'Call is no longer active.' });
+        return;
+      }
+      acknowledge(callback, { ok: true });
+      const status = call.phase === 'connected' ? 'ended' : 'cancelled';
+      finishCall(io, conversation, call, status, input.reason ?? 'user-ended');
+    } catch {
+      acknowledge(callback, { ok: false, error: 'Invalid call request.' });
+    }
+  });
+}
+
+function relaySignal({ io, socket, raw, callback, schema, conversationId, userId, event, allowedPhases }) {
+  try {
+    const input = schema.parse(raw);
+    const call = callFor(conversationId, input.callId, userId);
+    if (!call || !allowedPhases.includes(call.phase)) {
+      acknowledge(callback, { ok: false, error: 'Call signaling is not allowed in this state.' });
+      return;
+    }
+    const recipientId = String(call.callerId) === userId ? String(call.calleeId) : String(call.callerId);
+    io.to(userRoom(recipientId)).emit(event, input);
+    acknowledge(callback, { ok: true });
+  } catch {
+    acknowledge(callback, { ok: false, error: 'Invalid call signaling data.' });
+  }
+}
+
+export function terminateCallForUser({ io, conversation, userId }) {
+  const call = activeCalls.get(String(conversation._id));
+  if (!call || (String(call.callerId) !== userId && String(call.calleeId) !== userId)) return;
+  const status = call.phase === 'connected' ? 'failed' : String(call.calleeId) === userId ? 'missed' : 'cancelled';
+  finishCall(io, conversation, call, status, 'peer-disconnected');
+}

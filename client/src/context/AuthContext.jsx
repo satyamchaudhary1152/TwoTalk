@@ -1,0 +1,48 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { api } from '../services/api';
+import toast from 'react-hot-toast';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    api.get('/auth/me')
+      .then(({ user: currentUser }) => { if (active) setUser(currentUser); })
+      .catch((error) => {
+        if (!active) return;
+        if (error.status === 401) setUser(null);
+        else toast.error(error.message);
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const handleUnauthorized = () => setUser(null);
+    window.addEventListener('twotalk:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('twotalk:unauthorized', handleUnauthorized);
+  }, []);
+
+  const login = useCallback(async (username, password) => {
+    const result = await api.post('/auth/login', { username, password });
+    setUser(result.user);
+  }, []);
+
+  const logout = useCallback(async () => {
+    try { await api.post('/auth/logout', {}); }
+    finally { setUser(null); }
+  }, []);
+
+  const value = useMemo(() => ({ user, setUser, loading, login, logout }), [user, loading, login, logout]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error('useAuth must be used within AuthProvider.');
+  return value;
+}

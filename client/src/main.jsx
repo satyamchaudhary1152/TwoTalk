@@ -1,0 +1,35 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Toaster } from 'react-hot-toast';
+import { registerSW } from 'virtual:pwa-register';
+import { AuthProvider } from './context/AuthContext';
+import ProtectedRoute from './components/ProtectedRoute';
+import LoginPage from './pages/LoginPage';
+import ChatPage from './pages/ChatPage';
+import { getSavedTheme, THEMES } from './utils/themes';
+import './styles.css';
+
+const initialTheme = getSavedTheme();
+document.documentElement.dataset.theme = initialTheme;
+document.querySelector('meta[name="theme-color"]')?.setAttribute(
+  'content',
+  THEMES.find((theme) => theme.id === initialTheme)?.color ?? '#191824'
+);
+
+registerSW({ immediate: true });
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        <Toaster position="top-center" toastOptions={{ duration: 3500 }} />
+      </BrowserRouter>
+    </AuthProvider>
+  </React.StrictMode>
+);
