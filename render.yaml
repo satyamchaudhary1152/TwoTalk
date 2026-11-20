@@ -13,7 +13,7 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: CLIENT_URL
-        sync: false
+        value: https://twotalk-web.onrender.com
       - key: USER_ONE_USERNAME
         sync: false
       - key: USER_ONE_EMAIL
