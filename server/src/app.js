@@ -48,10 +48,18 @@ const uploadLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many uploads. Try again later.' }
 });
+const userSearchLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many searches. Try again later.' }
+});
 
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth', authRoutes);
+app.use('/api/users/search', userSearchLimiter);
 app.use('/api/users', userRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/messages', messageRoutes);

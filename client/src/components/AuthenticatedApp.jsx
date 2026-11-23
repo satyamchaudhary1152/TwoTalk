@@ -21,65 +21,60 @@ export default function AuthenticatedApp() {
   const { user, setUser, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [conversation, setConversation] = useState(null);
+  const activeConversationId = location.pathname.match(/^\/chat\/([^/]+)\/?$/)?.[1] ?? null;
+  const [conversations, setConversations] = useState([]);
+  const conversation = conversations.find((item) => String(item._id) === String(activeConversationId)) ?? null;
   const [conversationLoading, setConversationLoading] = useState(true);
   const [conversationError, setConversationError] = useState('');
-  const [accountMessagingUnavailable, setAccountMessagingUnavailable] = useState(false);
   const [socket, setSocket] = useState(null);
   const [connected, setConnected] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useState(getSavedTheme);
   const partner = conversation?.otherUser ?? null;
   const conversationRef = useRef(conversation);
-  const activeConversationId = location.pathname.match(/^\/chat\/([^/]+)\/?$/)?.[1] ?? null;
+  const conversationsRef = useRef(conversations);
   const activeConversationRef = useRef(activeConversationId);
-  const partnerRef = useRef(partner);
   const seenIncomingIds = useRef(new Set());
   const readWithoutIncrementIds = useRef(new Set());
   const hiddenMessageIds = useRef(new Set());
   const conversationReadVersion = useRef(0);
 
   conversationRef.current = conversation;
+  conversationsRef.current = conversations;
   activeConversationRef.current = activeConversationId;
-  partnerRef.current = partner;
 
   const refreshConversation = useCallback(async () => {
     setConversationLoading(true);
     setConversationError('');
-    setAccountMessagingUnavailable(false);
     try {
       const { conversations = [] } = await api.get('/conversations');
-      const refreshed = conversations[0] ?? null;
-      const previous = conversationRef.current;
-      let current = refreshed;
-      if (refreshed && previous && String(refreshed._id) === String(previous._id)) {
-        const cutoff = [refreshed.historyCutoffAt, previous.historyCutoffAt]
+      const previousById = new Map(conversationsRef.current.map((item) => [String(item._id), item]));
+      const refreshed = conversations.map((item) => {
+        const previous = previousById.get(String(item._id));
+        if (!previous) return item;
+        const cutoff = [item.historyCutoffAt, previous.historyCutoffAt]
           .filter(Boolean)
           .map((value) => new Date(value))
           .reduce((latest, value) => value > latest ? value : latest, new Date(0));
-        const latestMessage = [refreshed.lastMessage, previous.lastMessage]
+        const latestMessage = [item.lastMessage, previous.lastMessage]
           .filter((message) => message
             && !hiddenMessageIds.current.has(message._id)
             && (!cutoff.getTime() || new Date(message.createdAt) > cutoff))
           .reduce((latest, message) => !latest || messageIsNewer(message, latest) ? message : latest, null);
         const currentMessageIsLatest = latestMessage && previous.lastMessage?._id === latestMessage._id;
-        current = {
-          ...refreshed,
+        return {
+          ...item,
           lastMessage: latestMessage,
           lastMessageAt: latestMessage?.createdAt ?? null,
           historyCutoffAt: cutoff.getTime() ? cutoff : null,
-          historyHidden: latestMessage ? false : Boolean(refreshed.historyHidden || previous.historyHidden),
-          unreadCount: currentMessageIsLatest ? previous.unreadCount : refreshed.unreadCount
+          historyHidden: latestMessage ? false : Boolean(item.historyHidden || previous.historyHidden),
+          unreadCount: currentMessageIsLatest ? previous.unreadCount : item.unreadCount
         };
-      }
-      setConversation(current);
-      return current;
+      });
+      setConversations(refreshed);
+      return refreshed;
     } catch (error) {
-      const isNewAccount = error.status === 404 && error.message === 'Conversation not found.';
-      setAccountMessagingUnavailable(isNewAccount);
-      setConversationError(isNewAccount
-        ? 'Your account is ready. Private messaging for newly registered accounts will be enabled in a later phase.'
-        : error.message);
+      setConversationError(error.message);
       throw error;
     } finally {
       setConversationLoading(false);
@@ -89,21 +84,31 @@ export default function AuthenticatedApp() {
   useEffect(() => {
     let active = true;
     refreshConversation().catch((error) => {
-      if (active && !(error.status === 404 && error.message === 'Conversation not found.')) {
-        toast.error(error.message);
-      }
+      if (active) toast.error(error.message);
     });
     return () => { active = false; };
   }, [refreshConversation, user._id]);
 
   const updateLatestMessage = useCallback((message) => {
-    setConversation((current) => {
-      if (!current || String(current._id) !== String(message.conversationId)) return current;
-      if (current.historyCutoffAt && new Date(message.createdAt) <= new Date(current.historyCutoffAt)) return current;
-      if (!messageIsNewer(message, current.lastMessage)) return current;
-      return { ...current, lastMessage: message, lastMessageAt: message.createdAt, historyHidden: false };
-    });
-  }, []);
+    const conversationId = String(message.conversationId);
+    if (!conversationsRef.current.some((item) => String(item._id) === conversationId)) {
+      refreshConversation().catch((error) => toast.error(error.message));
+      return;
+    }
+    setConversations((current) => current.map((item) => {
+      if (String(item._id) !== conversationId) return item;
+      if (item.historyCutoffAt && new Date(message.createdAt) <= new Date(item.historyCutoffAt)) return item;
+      if (!messageIsNewer(message, item.lastMessage)) return item;
+      return { ...item, lastMessage: message, lastMessageAt: message.createdAt, historyHidden: false };
+    }));
+  }, [refreshConversation]);
+
+  const startConversation = useCallback(async (userId) => {
+    const { conversation: started } = await api.post('/conversations', { userId });
+    await refreshConversation();
+    navigate(`/chat/${started._id}`);
+    return started;
+  }, [navigate, refreshConversation]);
 
   const markMessageRead = useCallback(async (messageId) => {
     const result = await api.patch(`/messages/${messageId}/read`, {});
@@ -115,15 +120,14 @@ export default function AuthenticatedApp() {
     const requestVersion = conversationReadVersion.current;
     const result = await api.patch(`/conversations/${conversationId}/read`, {});
     if (result.markedCount > 0 && conversationReadVersion.current === requestVersion) {
-      setConversation((current) => current && String(current._id) === String(conversationId)
-        ? { ...current, unreadCount: 0 }
-        : current);
+      setConversations((current) => current.map((item) => String(item._id) === String(conversationId)
+        ? { ...item, unreadCount: 0 }
+        : item));
     }
     return result;
   }, []);
 
   useEffect(() => {
-    if (!conversation?._id) return undefined;
     const connection = io(socketUrl(), {
       withCredentials: true,
       reconnection: true,
@@ -131,11 +135,11 @@ export default function AuthenticatedApp() {
     });
     setSocket(connection);
 
-    const updateLastMessageStatus = (messageId, status) => {
-      setConversation((current) => current?.lastMessage?._id === messageId
-        ? { ...current, lastMessage: { ...current.lastMessage, status } }
-        : current);
-    };
+    const updateLastMessageStatus = (messageId, status) => setConversations((current) => current.map((item) => (
+      item.lastMessage?._id === messageId
+        ? { ...item, lastMessage: { ...item.lastMessage, status } }
+        : item
+    )));
     const onConnect = () => setConnected(true);
     const onDisconnect = () => {
       setConnected(false);
@@ -148,7 +152,7 @@ export default function AuthenticatedApp() {
       }
     };
     const onIncomingMessage = (message) => {
-      const current = conversationRef.current;
+      const current = conversationsRef.current.find((item) => String(item._id) === String(message.conversationId));
       if (message._id && hiddenMessageIds.current.has(message._id)) return;
       if (current?.historyCutoffAt && new Date(message.createdAt) <= new Date(current.historyCutoffAt)) return;
       updateLatestMessage(message);
@@ -160,7 +164,7 @@ export default function AuthenticatedApp() {
       }
 
       const chatIsVisible = current
-        && activeConversationRef.current === String(current._id)
+        && activeConversationRef.current === String(message.conversationId)
         && document.visibilityState === 'visible';
       if (chatIsVisible) {
         readWithoutIncrementIds.current.add(message._id);
@@ -169,17 +173,17 @@ export default function AuthenticatedApp() {
         }
         markMessageRead(message._id).catch((error) => {
           readWithoutIncrementIds.current.delete(message._id);
-          setConversation((value) => value && String(value._id) === String(message.conversationId)
-            ? { ...value, unreadCount: value.unreadCount + 1 }
-            : value);
+          setConversations((items) => items.map((item) => String(item._id) === String(message.conversationId)
+            ? { ...item, unreadCount: item.unreadCount + 1 }
+            : item));
           toast.error(error.message);
         });
       } else {
-        setConversation((value) => value && String(value._id) === String(message.conversationId)
-          ? { ...value, unreadCount: value.unreadCount + 1 }
-          : value);
+        setConversations((items) => items.map((item) => String(item._id) === String(message.conversationId)
+          ? { ...item, unreadCount: item.unreadCount + 1 }
+          : item));
         if (document.visibilityState === 'hidden' && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification(partnerRef.current?.displayName ?? 'New message', {
+          new Notification(current?.otherUser?.displayName ?? 'New message', {
             body: message.type === 'image' ? 'Sent you a photo' : message.text,
             icon: '/icons/icon-192.svg',
             tag: message._id
@@ -187,30 +191,30 @@ export default function AuthenticatedApp() {
         }
       }
     };
-    const onMessageRead = ({ messageId, readerId, status }) => {
+    const onMessageRead = ({ conversationId, messageId, readerId, status }) => {
       updateLastMessageStatus(messageId, status);
       if (hiddenMessageIds.current.has(messageId)) return;
       if (readerId !== user._id) return;
       const readWasNotCounted = readWithoutIncrementIds.current.delete(messageId);
       if (readWasNotCounted) return;
-      setConversation((current) => current
-        ? { ...current, unreadCount: Math.max(0, current.unreadCount - 1) }
-        : current);
+      setConversations((current) => current.map((item) => String(item._id) === String(conversationId)
+        ? { ...item, unreadCount: Math.max(0, item.unreadCount - 1) }
+        : item));
     };
     const onConversationRead = ({ conversationId, readerId }) => {
       if (readerId === user._id && String(conversationRef.current?._id) === String(conversationId)) {
         conversationReadVersion.current += 1;
       }
-      if (readerId === user._id) {
-        setConversation((current) => current && String(current._id) === String(conversationId)
-          ? { ...current, unreadCount: 0 }
-          : current);
-      }
-      setConversation((current) => current?.lastMessage
-        && String(current._id) === String(conversationId)
-        && current.lastMessage.senderId !== readerId
-        ? { ...current, lastMessage: { ...current.lastMessage, status: 'read' } }
-        : current);
+      setConversations((current) => current.map((item) => {
+        if (String(item._id) !== String(conversationId)) return item;
+        return {
+          ...item,
+          unreadCount: readerId === user._id ? 0 : item.unreadCount,
+          lastMessage: item.lastMessage && item.lastMessage.senderId !== readerId
+            ? { ...item.lastMessage, status: 'read' }
+            : item.lastMessage
+        };
+      }));
     };
     const onMessageDelivered = ({ messageId, status }) => updateLastMessageStatus(messageId, status);
     const refreshAfterDeletion = () => {
@@ -222,17 +226,16 @@ export default function AuthenticatedApp() {
       if (hiddenMessageIds.current.size > 2000) {
         hiddenMessageIds.current.delete(hiddenMessageIds.current.values().next().value);
       }
-      if (String(conversationRef.current?._id) !== String(conversationId)) return;
-      setConversation((current) => current && String(current._id) === String(conversationId)
+      setConversations((current) => current.map((item) => String(item._id) === String(conversationId)
         ? {
-          ...current,
-          lastMessage: current.lastMessage?._id === messageId ? null : current.lastMessage,
-          lastMessageAt: current.lastMessage?._id === messageId ? null : current.lastMessageAt,
+          ...item,
+          lastMessage: item.lastMessage?._id === messageId ? null : item.lastMessage,
+          lastMessageAt: item.lastMessage?._id === messageId ? null : item.lastMessageAt,
           unreadCount: senderId !== user._id && status !== 'read'
-            ? Math.max(0, current.unreadCount - 1)
-            : current.unreadCount
+            ? Math.max(0, item.unreadCount - 1)
+            : item.unreadCount
         }
-        : current);
+        : item));
       refreshAfterDeletion();
     };
     const onMessageDeletedForBoth = ({ conversationId, messageId, senderId, status }) => {
@@ -240,29 +243,28 @@ export default function AuthenticatedApp() {
       if (hiddenMessageIds.current.size > 2000) {
         hiddenMessageIds.current.delete(hiddenMessageIds.current.values().next().value);
       }
-      if (String(conversationRef.current?._id) !== String(conversationId)) return;
-      setConversation((current) => current && String(current._id) === String(conversationId)
+      setConversations((current) => current.map((item) => String(item._id) === String(conversationId)
         ? {
-          ...current,
-          lastMessage: current.lastMessage?._id === messageId ? null : current.lastMessage,
-          lastMessageAt: current.lastMessage?._id === messageId ? null : current.lastMessageAt,
+          ...item,
+          lastMessage: item.lastMessage?._id === messageId ? null : item.lastMessage,
+          lastMessageAt: item.lastMessage?._id === messageId ? null : item.lastMessageAt,
           unreadCount: senderId !== user._id && status !== 'read'
-            ? Math.max(0, current.unreadCount - 1)
-            : current.unreadCount
+            ? Math.max(0, item.unreadCount - 1)
+            : item.unreadCount
         }
-        : current);
+        : item));
       refreshAfterDeletion();
     };
     const onConversationHistoryHidden = ({ conversationId, userId: affectedUserId, cutoffAt }) => {
       if (affectedUserId !== user._id) return;
-      const current = conversationRef.current;
+      const current = conversationsRef.current.find((item) => String(item._id) === String(conversationId));
       if (!current || String(current._id) !== String(conversationId)) return;
       const cutoff = new Date(cutoffAt);
       const nextCutoff = current.historyCutoffAt && new Date(current.historyCutoffAt) > cutoff
         ? current.historyCutoffAt
         : cutoffAt;
       const latestRemains = current.lastMessage && new Date(current.lastMessage.createdAt) > new Date(nextCutoff);
-      setConversation((value) => value && String(value._id) === String(conversationId)
+      setConversations((items) => items.map((value) => String(value._id) === String(conversationId)
         ? {
           ...value,
           historyCutoffAt: nextCutoff,
@@ -271,11 +273,11 @@ export default function AuthenticatedApp() {
           lastMessageAt: latestRemains ? value.lastMessageAt : null,
           unreadCount: 0
         }
-        : value);
+        : value));
       if (!latestRemains && activeConversationRef.current === String(conversationId)) navigate('/');
     };
     const onConversationHistoryCleared = ({ conversationId, cutoffAt }) => {
-      const current = conversationRef.current;
+      const current = conversationsRef.current.find((item) => String(item._id) === String(conversationId));
       if (!current || String(current._id) !== String(conversationId)) return;
       const cutoff = new Date(cutoffAt);
       const nextCutoff = current.historyCutoffAt && new Date(current.historyCutoffAt) > cutoff
@@ -284,7 +286,7 @@ export default function AuthenticatedApp() {
       const latestRemains = current.lastMessage && new Date(current.lastMessage.createdAt) > new Date(nextCutoff);
       const sharedClearSupersedesPersonalClear = !current.historyCutoffAt
         || cutoff >= new Date(current.historyCutoffAt);
-      setConversation((value) => value && String(value._id) === String(conversationId)
+      setConversations((items) => items.map((value) => String(value._id) === String(conversationId)
         ? {
           ...value,
           historyCutoffAt: nextCutoff,
@@ -293,17 +295,17 @@ export default function AuthenticatedApp() {
           lastMessageAt: latestRemains ? value.lastMessageAt : null,
           unreadCount: 0
         }
-        : value);
+        : value));
     };
     const onUserOnline = ({ userId }) => {
-      setConversation((current) => current?.otherUser?._id === userId
-        ? { ...current, otherUser: { ...current.otherUser, isOnline: true } }
-        : current);
+      setConversations((current) => current.map((item) => item.otherUser?._id === userId
+        ? { ...item, otherUser: { ...item.otherUser, isOnline: true } }
+        : item));
     };
     const onUserOffline = ({ userId, lastSeen }) => {
-      setConversation((current) => current?.otherUser?._id === userId
-        ? { ...current, otherUser: { ...current.otherUser, isOnline: false, lastSeen } }
-        : current);
+      setConversations((current) => current.map((item) => item.otherUser?._id === userId
+        ? { ...item, otherUser: { ...item.otherUser, isOnline: false, lastSeen } }
+        : item));
     };
 
     connection.on('connect', onConnect);
@@ -345,7 +347,17 @@ export default function AuthenticatedApp() {
       readWithoutIncrementIds.current.clear();
       hiddenMessageIds.current.clear();
     };
-  }, [conversation?._id, logout, markMessageRead, navigate, refreshConversation, updateLatestMessage, user._id]);
+  }, [logout, markMessageRead, navigate, refreshConversation, updateLatestMessage, user._id]);
+
+  useEffect(() => {
+    if (!socket || !connected || !activeConversationId) return undefined;
+    socket.timeout(10_000).emit('join_conversation', { conversationId: activeConversationId }, (error, result) => {
+      if (error || result?.error) toast.error(result?.error ?? 'Unable to join this conversation.');
+    });
+    return () => {
+      if (socket.connected) socket.emit('leave_conversation', { conversationId: activeConversationId });
+    };
+  }, [activeConversationId, connected, socket]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -354,10 +366,10 @@ export default function AuthenticatedApp() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor ?? '#101118');
   }, [theme]);
 
-  const unreadCount = conversation?.unreadCount ?? 0;
+  const unreadCount = conversations.reduce((total, item) => total + item.unreadCount, 0);
   useEffect(() => {
-    document.title = unreadCount ? `(${unreadCount}) TwoTalk` : 'TwoTalk — just us';
-    return () => { document.title = 'TwoTalk — just us'; };
+    document.title = unreadCount ? `(${unreadCount}) TwoTalk` : 'TwoTalk';
+    return () => { document.title = 'TwoTalk'; };
   }, [unreadCount]);
 
   useEffect(() => {
@@ -376,10 +388,11 @@ export default function AuthenticatedApp() {
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const contextValue = useMemo(() => ({
     conversation,
+    conversations,
     conversationLoading,
     conversationError,
-    accountMessagingUnavailable,
     refreshConversation,
+    startConversation,
     updateLatestMessage,
     markConversationRead,
     socket,
@@ -391,10 +404,11 @@ export default function AuthenticatedApp() {
     callControls
   }), [
     conversation,
+    conversations,
     conversationLoading,
     conversationError,
-    accountMessagingUnavailable,
     refreshConversation,
+    startConversation,
     updateLatestMessage,
     markConversationRead,
     socket,

@@ -5,62 +5,41 @@ import {
   clearAllHistoryForUser,
   clearHistoryForBoth,
   clearHistoryForUser,
-  getPrivateConversation,
-  assertConversationAccess
+  assertConversationAccess,
+  startOrGetPrivateConversation
 } from '../services/conversation.js';
+import { listConversationSummaries, serializeConversationSummary } from '../services/conversationSummaries.js';
 import { Message } from '../models/Message.js';
 import { serializeMessage } from '../services/messages.js';
 import {
-  getMessageHistoryCutoff,
-  getUserHistoryCutoff,
   visibleMessagesFilter
 } from '../services/messageVisibility.js';
-import { User } from '../models/User.js';
 import { emitToConversation, emitToUser } from '../sockets/index.js';
 
 const router = Router();
 router.use(authenticate);
 const objectIdPattern = /^[a-f\d]{24}$/i;
 const deleteScopeSchema = z.object({ scope: z.enum(['me', 'both']) }).strict();
+const startConversationSchema = z.object({
+  userId: z.string().regex(objectIdPattern, 'Invalid user ID.')
+}).strict();
 
 router.get('/', async (req, res, next) => {
   try {
-    const conversation = await getPrivateConversation();
-    await assertConversationAccess(conversation._id, req.user._id);
-    const otherUserId = conversation.participants.find((participant) => String(participant) !== String(req.user._id));
-    const account = await User.findById(otherUserId).select('_id displayName profilePicture isOnline lastSeen');
-    if (!account) throw new Error('The other authorized account is unavailable.');
-    const otherUser = account ? {
-      _id: String(account._id),
-      displayName: account.displayName,
-      profilePicture: account.profilePicture,
-      isOnline: account.isOnline,
-      lastSeen: account.lastSeen
-    } : null;
-    const visibleFilter = visibleMessagesFilter(conversation, req.user._id);
-    const personalCutoff = getUserHistoryCutoff(conversation, req.user._id);
-    const [lastMessage, unreadCount] = await Promise.all([
-      Message.findOne(visibleFilter).sort({ createdAt: -1, _id: -1 }),
-      Message.countDocuments({
-        ...visibleFilter,
-        senderId: { $ne: req.user._id },
-        status: { $ne: 'read' }
-      })
-    ]);
-    res.json({
-      conversations: [{
-        _id: String(conversation._id),
-        participants: conversation.participants.map(String),
-        otherUser,
-        lastMessage: lastMessage ? serializeMessage(lastMessage) : null,
-        lastMessageAt: lastMessage?.createdAt ?? null,
-        unreadCount,
-        historyCutoffAt: getMessageHistoryCutoff(conversation, req.user._id),
-        historyHidden: Boolean(personalCutoff
-          && !lastMessage
-          && (!conversation.bothHistoryCutoff || personalCutoff > conversation.bothHistoryCutoff))
-      }]
-    });
+    const conversations = await listConversationSummaries(req.user._id);
+    res.json({ conversations });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/', async (req, res, next) => {
+  try {
+    const { userId } = startConversationSchema.parse(req.body);
+    const conversation = await startOrGetPrivateConversation(req.user._id, userId);
+    const summary = await serializeConversationSummary(conversation, req.user._id);
+    if (!summary) return res.status(404).json({ error: 'Conversation participant not found.' });
+    res.status(200).json({ conversation: summary });
   } catch (error) {
     next(error);
   }
@@ -68,11 +47,7 @@ router.get('/', async (req, res, next) => {
 
 router.patch('/:id/read', async (req, res, next) => {
   try {
-    const conversation = await getPrivateConversation();
-    if (String(conversation._id) !== req.params.id) {
-      return res.status(404).json({ error: 'Conversation not found.' });
-    }
-    await assertConversationAccess(conversation._id, req.user._id);
+    const conversation = await assertConversationAccess(req.params.id, req.user._id);
     const result = await Message.updateMany({
       ...visibleMessagesFilter(conversation, req.user._id),
       senderId: { $ne: req.user._id },
@@ -94,11 +69,7 @@ router.delete('/:id', async (req, res, next) => {
   try {
     if (!objectIdPattern.test(req.params.id)) return res.status(400).json({ error: 'Invalid conversation ID.' });
     const { scope } = deleteScopeSchema.parse(req.body);
-    const conversation = await getPrivateConversation();
-    if (String(conversation._id) !== req.params.id) {
-      return res.status(404).json({ error: 'Conversation not found.' });
-    }
-    await assertConversationAccess(conversation._id, req.user._id);
+    const conversation = await assertConversationAccess(req.params.id, req.user._id);
 
     if (scope === 'me') {
       const cutoffAt = await clearHistoryForUser(conversation, req.user._id);
@@ -143,12 +114,7 @@ router.delete('/', async (req, res, next) => {
 
 router.get('/:id/messages', async (req, res, next) => {
   try {
-    if (!objectIdPattern.test(req.params.id)) return res.status(400).json({ error: 'Invalid conversation ID.' });
-    const conversation = await getPrivateConversation();
-    if (String(conversation._id) !== req.params.id) {
-      return res.status(404).json({ error: 'Conversation not found.' });
-    }
-    await assertConversationAccess(conversation._id, req.user._id);
+    const conversation = await assertConversationAccess(req.params.id, req.user._id);
 
     const query = z.object({
       before: z.string().optional(),

@@ -140,8 +140,10 @@ export default function ChatPage() {
   historyCutoffRef.current = conversation?.historyCutoffAt ?? historyCutoffRef.current;
 
   useEffect(() => {
-    if (!conversationLoading && conversation && !conversationIsValid) navigate('/', { replace: true });
-  }, [conversation, conversationIsValid, conversationLoading, navigate]);
+    if (!conversationLoading && !conversationError && (!conversation || !conversationIsValid)) {
+      navigate('/', { replace: true });
+    }
+  }, [conversation, conversationError, conversationIsValid, conversationLoading, navigate]);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -208,6 +210,7 @@ export default function ChatPage() {
       setMessages((list) => list.map((message) => message.pending ? { ...message, pending: false, failed: true } : message));
     };
     const onReceiveMessage = (message) => {
+      if (String(message.conversationId) !== conversationId) return;
       if (message._id && hiddenMessageIds.current.has(message._id)) return;
       if (historyCutoffRef.current && new Date(message.createdAt) <= new Date(historyCutoffRef.current)) return;
       const currentMessages = messagesRef.current;
@@ -224,6 +227,7 @@ export default function ChatPage() {
       }
     };
     const onMessageSent = (message) => {
+      if (String(message.conversationId) !== conversationId) return;
       if (message._id && hiddenMessageIds.current.has(message._id)) return;
       if (historyCutoffRef.current && new Date(message.createdAt) <= new Date(historyCutoffRef.current)) return;
       setMessages((list) => sortAndMerge(list, [{
@@ -234,16 +238,22 @@ export default function ChatPage() {
     const onMessageDelivered = ({ messageId, status }) => {
       setMessages((list) => list.map((message) => message._id === messageId ? { ...message, status } : message));
     };
-    const onMessageRead = ({ messageId, status }) => {
+    const onMessageRead = ({ conversationId: eventConversationId, messageId, status }) => {
+      if (String(eventConversationId) !== conversationId) return;
       setMessages((list) => list.map((message) => message._id === messageId ? { ...message, status } : message));
     };
-    const onConversationRead = ({ readerId }) => {
+    const onConversationRead = ({ conversationId: eventConversationId, readerId }) => {
+      if (String(eventConversationId) !== conversationId) return;
       setMessages((list) => list.map((message) => message.senderId !== readerId
         ? { ...message, status: 'read' }
         : message));
     };
-    const onMessageReaction = (updated) => setMessages((list) => sortAndMerge(list, [updated]));
+    const onMessageReaction = (updated) => {
+      if (String(updated.conversationId) !== conversationId) return;
+      setMessages((list) => sortAndMerge(list, [updated]));
+    };
     const onCallLog = (message) => {
+      if (String(message.conversationId) !== conversationId) return;
       if (historyCutoffRef.current && new Date(message.createdAt) <= new Date(historyCutoffRef.current)) return;
       setMessages((list) => sortAndMerge(list, [message]));
     };
@@ -408,7 +418,12 @@ export default function ChatPage() {
       toast.error('You are offline. Reconnect and retry this message.');
       return;
     }
-    socket.timeout(10000).emit('send_message', { type: 'text', text: messageText, clientMessageId }, (timeoutError, result) => {
+    socket.timeout(10000).emit('send_message', {
+      conversationId,
+      type: 'text',
+      text: messageText,
+      clientMessageId
+    }, (timeoutError, result) => {
       if (timeoutError || result?.error) {
         setMessages((list) => list.map((message) => message.clientMessageId === clientMessageId && message.pending
           ? { ...message, pending: false, failed: true }
@@ -438,6 +453,7 @@ export default function ChatPage() {
     try {
       const { image } = await api.upload('/uploads/image', imagePreview.file, setUploadProgress);
       const result = await api.post('/messages', {
+        conversationId,
         type: 'image',
         imageUrl: image.url,
         imagePublicId: image.publicId,

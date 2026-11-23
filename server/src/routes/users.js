@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../middleware/auth.js';
+import { User } from '../models/User.js';
+import { normalizePhoneNumber } from '../utils/identity.js';
 
 const router = Router();
 const updateSchema = z.object({
@@ -9,9 +11,48 @@ const updateSchema = z.object({
     try { return new URL(value).hostname === 'res.cloudinary.com'; } catch { return false; }
   }, 'Profile picture must be hosted by Cloudinary.').optional()
 }).strict();
+const searchSchema = z.object({ q: z.string().trim().min(1).max(64) }).strict();
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 router.use(authenticate);
 router.get('/me', (req, res) => res.json({ user: req.user.toJSON() }));
+router.get('/search', async (req, res, next) => {
+  try {
+    const { q } = searchSchema.parse(req.query);
+    const normalizedUsername = q.toLowerCase();
+    const clauses = [{ username: { $regex: `^${escapeRegex(normalizedUsername)}` } }];
+    try {
+      clauses.push({ phoneNumber: normalizePhoneNumber(q) });
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+    }
+
+    const users = await User.find({
+      _id: { $ne: req.user._id },
+      $or: clauses
+    })
+      .select('_id username displayName profilePicture isOnline lastSeen')
+      .sort({ username: 1 })
+      .limit(20);
+
+    res.json({
+      users: users.map((user) => ({
+        _id: String(user._id),
+        username: user.username,
+        displayName: user.displayName,
+        profilePicture: user.profilePicture,
+        isOnline: user.isOnline,
+        lastSeen: user.lastSeen
+      }))
+    });
+  } catch (error) {
+    if (error?.name === 'ZodError') return res.status(400).json({ error: 'Enter a username or phone number to search.' });
+    next(error);
+  }
+});
 router.patch('/me', async (req, res, next) => {
   try {
     const update = updateSchema.parse(req.body);

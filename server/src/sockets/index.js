@@ -5,7 +5,7 @@ import { env } from '../config/env.js';
 import { User } from '../models/User.js';
 import { Conversation } from '../models/Conversation.js';
 import { Message } from '../models/Message.js';
-import { getPrivateConversation } from '../services/conversation.js';
+import { assertConversationAccess } from '../services/conversation.js';
 import { createMessage, serializeMessage } from '../services/messages.js';
 import { isMessageVisibleToUser, visibleMessagesFilter } from '../services/messageVisibility.js';
 import { socketUserIsAllowed } from '../middleware/auth.js';
@@ -18,6 +18,14 @@ const userRoom = (userId) => `user:${userId}`;
 const acknowledge = (callback, response) => {
   if (typeof callback === 'function') callback(response);
 };
+const objectIdPattern = /^[a-f\d]{24}$/i;
+const joinSchema = z.object({ conversationId: z.string().regex(objectIdPattern) }).strict();
+const sendSchema = z.object({
+  conversationId: z.string().regex(objectIdPattern),
+  type: z.literal('text').default('text'),
+  text: z.string().trim().min(1).max(5000),
+  clientMessageId: z.string().min(1).max(100)
+}).strict();
 
 function readCookie(header, name) {
   const match = header?.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
@@ -26,9 +34,12 @@ function readCookie(header, name) {
 
 export function emitToConversation(conversation, event, payload, exceptUserId = null) {
   if (!io) return;
-  const room = io.to(roomName(String(conversation._id)));
-  if (exceptUserId) room.except(userRoom(exceptUserId)).emit(event, payload);
-  else room.emit(event, payload);
+  let room = io.to(roomName(String(conversation._id)));
+  for (const participantId of conversation.participants) {
+    room = room.to(userRoom(String(participantId)));
+  }
+  if (exceptUserId) room = room.except(userRoom(String(exceptUserId)));
+  room.emit(event, payload);
 }
 
 export function emitToUser(userId, event, payload) {
@@ -38,6 +49,54 @@ export function emitToUser(userId, event, payload) {
 
 export function isUserConnected(userId) {
   return userConnections.has(String(userId));
+}
+
+async function emitPresenceForUser(user, event, lastSeen) {
+  const conversations = await Conversation.find({
+    participants: user._id,
+    $expr: { $eq: [{ $size: '$participants' }, 2] }
+  }).select('participants');
+  for (const conversation of conversations) {
+    const otherUserId = conversation.participants.find((participant) => String(participant) !== String(user._id));
+    if (otherUserId) {
+      io.to(userRoom(String(otherUserId))).emit(event, {
+        userId: String(user._id),
+        ...(lastSeen ? { lastSeen: lastSeen.toISOString() } : {})
+      });
+    }
+  }
+}
+
+async function joinConversation(socket, user, conversationId) {
+  const conversation = await assertConversationAccess(conversationId, user._id);
+  const nextId = String(conversation._id);
+  const previousId = socket.data.activeConversationId;
+  if (previousId && previousId !== nextId) {
+    socket.to(roomName(previousId)).emit('typing_stop', { userId: String(user._id) });
+    await socket.leave(roomName(previousId));
+  }
+  socket.data.activeConversationId = nextId;
+  socket.data.activeConversation = conversation;
+  await socket.join(roomName(nextId));
+
+  const otherUserId = conversation.participants.find((participant) => String(participant) !== String(user._id));
+  if (isUserConnected(otherUserId)) {
+    socket.emit('user_online', { userId: String(otherUserId) });
+  }
+
+  const pending = await Message.find({
+    ...visibleMessagesFilter(conversation, user._id),
+    senderId: { $ne: user._id },
+    status: 'sent'
+  }).select('_id senderId');
+  if (pending.length && socket.connected) {
+    const pendingIds = pending.map((message) => message._id);
+    await Message.updateMany({ _id: { $in: pendingIds }, status: 'sent' }, { $set: { status: 'delivered' } });
+    for (const message of pending) {
+      emitToUser(message.senderId, 'message_delivered', { messageId: String(message._id), status: 'delivered' });
+    }
+  }
+  return conversation;
 }
 
 export function initializeSockets(httpServer) {
@@ -53,12 +112,7 @@ export function initializeSockets(httpServer) {
       const payload = jwt.verify(token, env.JWT_SECRET);
       const user = await User.findById(payload.sub);
       if (!socketUserIsAllowed(user)) return next(new Error('Unauthorized account.'));
-      const conversation = await getPrivateConversation();
-      if (!conversation.participants.some((id) => String(id) === String(user._id))) {
-        return next(new Error('Conversation access denied.'));
-      }
       socket.data.user = user;
-      socket.data.privateConversation = conversation;
       next();
     } catch (error) {
       next(new Error(error.name === 'TokenExpiredError' ? 'Session expired.' : 'Unauthorized connection.'));
@@ -67,27 +121,26 @@ export function initializeSockets(httpServer) {
 
   io.on('connection', async (socket) => {
     const user = socket.data.user;
-    const conversation = socket.data.privateConversation;
     const userId = String(user._id);
     let connectionRegistered = false;
-    socket.data.conversationId = null;
+    socket.data.activeConversationId = null;
+    socket.data.activeConversation = null;
+
     socket.on('disconnect', async () => {
       if (!connectionRegistered) return;
       try {
         const activeConnections = userConnections.get(userId) ?? 0;
         if (activeConnections <= 1) {
           userConnections.delete(userId);
-          terminateCallForUser({ io, conversation, userId });
-          await User.updateOne({ _id: user._id }, { $set: { isOnline: false, lastSeen: new Date() } });
-          if (socket.data.conversationId) {
-            io.to(roomName(socket.data.conversationId)).emit('user_offline', {
-              userId,
-              lastSeen: new Date().toISOString()
-            });
-            io.to(roomName(socket.data.conversationId)).emit('typing_stop', { userId });
-          }
+          terminateCallForUser({ io, userId });
+          const lastSeen = new Date();
+          await User.updateOne({ _id: user._id }, { $set: { isOnline: false, lastSeen } });
+          await emitPresenceForUser(user, 'user_offline', lastSeen);
         } else {
           userConnections.set(userId, activeConnections - 1);
+        }
+        if (socket.data.activeConversationId) {
+          socket.to(roomName(socket.data.activeConversationId)).emit('typing_stop', { userId });
         }
       } catch (error) {
         console.error('Unable to update presence after disconnect:', error);
@@ -95,27 +148,38 @@ export function initializeSockets(httpServer) {
     });
 
     try {
-      socket.join(roomName(String(conversation._id)));
-      socket.join(userRoom(userId));
-      socket.data.conversationId = String(conversation._id);
+      await socket.join(userRoom(userId));
       const existingConnections = userConnections.get(userId) ?? 0;
       userConnections.set(userId, existingConnections + 1);
       connectionRegistered = true;
-      const otherUserId = conversation.participants.find((id) => String(id) !== userId);
 
-      socket.on('join_conversation', (requestedId, callback) => {
-        if (String(requestedId) !== String(conversation._id)) {
+      socket.on('join_conversation', async (raw, callback) => {
+        try {
+          const { conversationId } = joinSchema.parse(raw);
+          const conversation = await joinConversation(socket, user, conversationId);
+          acknowledge(callback, { ok: true, conversationId: String(conversation._id) });
+        } catch {
           acknowledge(callback, { error: 'Conversation access denied.' });
-          return;
         }
-        acknowledge(callback, { ok: true });
       });
 
-      const sendSchema = z.object({
-        type: z.literal('text').default('text'),
-        text: z.string().trim().min(1).max(5000),
-        clientMessageId: z.string().min(1).max(100)
-      }).strict();
+      socket.on('leave_conversation', (raw, callback) => {
+        try {
+          const { conversationId } = joinSchema.parse(raw);
+          if (socket.data.activeConversationId !== conversationId) {
+            acknowledge(callback, { ok: true });
+            return;
+          }
+          socket.to(roomName(conversationId)).emit('typing_stop', { userId });
+          void socket.leave(roomName(conversationId));
+          socket.data.activeConversationId = null;
+          socket.data.activeConversation = null;
+          acknowledge(callback, { ok: true });
+        } catch {
+          acknowledge(callback, { error: 'Invalid conversation ID.' });
+        }
+      });
+
       socket.on('send_message', async (raw, callback) => {
         try {
           if (socket.data.lastMessageAt && Date.now() - socket.data.lastMessageAt < 350) {
@@ -123,8 +187,14 @@ export function initializeSockets(httpServer) {
             return;
           }
           const input = sendSchema.parse(raw);
+          if (socket.data.activeConversationId !== input.conversationId) {
+            acknowledge(callback, { error: 'Join this conversation before sending a message.' });
+            return;
+          }
+          const conversation = await assertConversationAccess(input.conversationId, user._id);
           socket.data.lastMessageAt = Date.now();
-          const recipientConnected = userConnections.has(String(otherUserId));
+          const recipientId = conversation.participants.find((id) => String(id) !== userId);
+          const recipientConnected = isUserConnected(recipientId);
           const message = await createMessage({
             conversation,
             senderId: user._id,
@@ -133,47 +203,51 @@ export function initializeSockets(httpServer) {
             clientMessageId: input.clientMessageId,
             status: recipientConnected ? 'delivered' : 'sent'
           });
-          const currentConversation = await Conversation.findById(conversation._id).select('historyCutoffs bothHistoryCutoff');
+          const currentConversation = await Conversation.findById(conversation._id)
+            .select('historyCutoffs bothHistoryCutoff');
           if (!isMessageVisibleToUser(message, currentConversation, userId)) {
             acknowledge(callback, { error: 'This message is no longer available.' });
             return;
           }
           const serialized = serializeMessage(message);
-          emitToUser(userId, 'message_sent', serialized);
-          if (isMessageVisibleToUser(message, currentConversation, otherUserId)) {
-            emitToUser(otherUserId, 'receive_message', serialized);
+          emitToUser(user._id, 'message_sent', serialized);
+          if (isMessageVisibleToUser(message, currentConversation, recipientId)) {
+            emitToUser(recipientId, 'receive_message', serialized);
           }
           acknowledge(callback, { message: serialized });
-          if (recipientConnected) emitToUser(userId, 'message_delivered', { messageId: String(message._id), status: 'delivered' });
+          if (recipientConnected) {
+            emitToUser(user._id, 'message_delivered', { messageId: String(message._id), status: 'delivered' });
+          }
         } catch (error) {
           acknowledge(callback, { error: error.name === 'ZodError' ? 'Invalid message.' : 'Message could not be sent.' });
         }
       });
 
-      socket.on('typing_start', () => socket.to(roomName(String(conversation._id))).emit('typing_start', { userId }));
-      socket.on('typing_stop', () => socket.to(roomName(String(conversation._id))).emit('typing_stop', { userId }));
-      registerCallHandlers({ io, socket, conversation, user, isUserConnected });
+      socket.on('typing_start', () => {
+        const conversationId = socket.data.activeConversationId;
+        if (conversationId && socket.rooms.has(roomName(conversationId))) {
+          socket.to(roomName(conversationId)).emit('typing_start', { userId });
+        }
+      });
+      socket.on('typing_stop', () => {
+        const conversationId = socket.data.activeConversationId;
+        if (conversationId && socket.rooms.has(roomName(conversationId))) {
+          socket.to(roomName(conversationId)).emit('typing_stop', { userId });
+        }
+      });
+
+      registerCallHandlers({
+        io,
+        socket,
+        user,
+        isUserConnected,
+        getActiveConversation: () => socket.data.activeConversation
+      });
 
       if (existingConnections === 0) {
         await User.updateOne({ _id: user._id }, { $set: { isOnline: true } });
         if (!socket.connected) return;
-        socket.to(roomName(String(conversation._id))).emit('user_online', { userId });
-      }
-      if (userConnections.has(String(otherUserId))) socket.emit('user_online', { userId: String(otherUserId) });
-
-      const currentConversation = await Conversation.findById(conversation._id).select('historyCutoffs bothHistoryCutoff');
-      if (!currentConversation) throw new Error('Private conversation is unavailable.');
-      const pending = await Message.find({
-        ...visibleMessagesFilter(currentConversation, user._id),
-        senderId: { $ne: user._id },
-        status: 'sent'
-      }).select('_id senderId');
-      if (!socket.connected) return;
-      if (pending.length) {
-        await Message.updateMany({ _id: { $in: pending.map((message) => message._id) } }, { $set: { status: 'delivered' } });
-        for (const message of pending) {
-          io.to(userRoom(String(message.senderId))).emit('message_delivered', { messageId: String(message._id), status: 'delivered' });
-        }
+        await emitPresenceForUser(user, 'user_online');
       }
     } catch (error) {
       console.error('Socket connection setup failed:', error);

@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MessageCircleHeart, MoreHorizontal, RefreshCw, Trash2 } from 'lucide-react';
+import { MessageCircleHeart, MoreHorizontal, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ContextMenu, { getMenuPosition } from '../components/ContextMenu';
+import NewChatDialog from '../components/NewChatDialog';
 import { useAuth } from '../context/AuthContext';
 import { useAuthenticatedApp } from '../context/AuthenticatedAppContext';
 import { api } from '../services/api';
@@ -48,13 +49,14 @@ function partnerPresence(partner) {
 export default function ConversationListPage() {
   const { user } = useAuth();
   const {
-    conversation,
+    conversations,
     conversationLoading,
     conversationError,
-    accountMessagingUnavailable,
     refreshConversation,
+    startConversation,
     openSettings
   } = useAuthenticatedApp();
+  const [newChatOpen, setNewChatOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [actionMenu, setActionMenu] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
@@ -75,23 +77,23 @@ export default function ConversationListPage() {
     }
   }
 
-  function showActions(position) {
+  function showActions(conversation, position) {
     if (!conversation?._id) return;
     setActionMenu({ conversationId: String(conversation._id), position });
   }
 
-  function onConversationContextMenu(event) {
+  function onConversationContextMenu(conversation, event) {
     event.preventDefault();
-    showActions(getMenuPosition(event.clientX, event.clientY, 2));
+    showActions(conversation, getMenuPosition(event.clientX, event.clientY, 2));
   }
 
-  function onConversationTouchStart(event) {
+  function onConversationTouchStart(conversation, event) {
     const touch = event.touches[0];
     if (!touch) return;
     touchOrigin.current = { x: touch.clientX, y: touch.clientY };
     longPressTimer.current = setTimeout(() => {
       longPressTriggered.current = true;
-      showActions(getMenuPosition(touch.clientX, touch.clientY, 2));
+      showActions(conversation, getMenuPosition(touch.clientX, touch.clientY, 2));
       window.navigator.vibrate?.(18);
     }, 550);
   }
@@ -117,7 +119,7 @@ export default function ConversationListPage() {
   }
 
   function openConfirmation(scope) {
-    setConfirmation({ scope });
+    setConfirmation({ scope, conversationId: actionMenu?.conversationId });
   }
 
   async function deleteConversation() {
@@ -127,15 +129,14 @@ export default function ConversationListPage() {
       if (confirmation.scope === 'all') {
         await api.delete('/conversations');
       } else {
-        await api.delete(`/conversations/${conversation._id}`, { scope: confirmation.scope });
+        await api.delete(`/conversations/${confirmation.conversationId}`, { scope: confirmation.scope });
       }
-      const completedScope = confirmation.scope;
       setConfirmation(null);
       toast.success(confirmation.scope === 'both'
         ? 'Conversation deleted for both of you'
         : 'Conversation deleted for you');
       refreshConversation().catch((error) => toast.error(`Deleted, but the conversation list could not refresh: ${error.message}`));
-      if (completedScope === 'all') setActionMenu(null);
+      setActionMenu(null);
     } catch (error) {
       toast.error(error.message);
     } finally {
@@ -166,6 +167,7 @@ export default function ConversationListPage() {
           confirmLabel: 'Delete for me'
         }
         : null;
+  const visibleConversations = conversations.filter((conversation) => !conversation.historyHidden);
 
   return (
     <main className="chat-app conversation-list-app">
@@ -190,94 +192,107 @@ export default function ConversationListPage() {
         <section className="conversation-list-content" aria-labelledby="conversation-list-title">
           <div className="conversation-list-title-row">
             <div>
-              <span className="eyebrow">JUST BETWEEN YOU TWO</span>
+              <span className="eyebrow">PRIVATE CONNECTIONS</span>
               <h1 id="conversation-list-title">Conversations</h1>
             </div>
             <div className="conversation-list-title-actions">
-              <span className="private-count">{conversation?.historyHidden ? '0 private chats' : '1 private chat'}</span>
+              <span className="private-count">{visibleConversations.length} private {visibleConversations.length === 1 ? 'chat' : 'chats'}</span>
+              <button type="button" className="new-chat-button" onClick={() => setNewChatOpen(true)}>
+                <Plus size={15} />New chat
+              </button>
               <button
                 type="button"
                 className="delete-all-button"
                 onClick={() => openConfirmation('all')}
-                disabled={!conversation || conversationLoading}
+                disabled={!conversations.length || conversationLoading}
               >
                 <Trash2 size={14} />Clear all for me
               </button>
             </div>
           </div>
 
-          {conversationLoading && !conversation ? (
+          {conversationLoading && !conversations.length ? (
             <div className="conversation-list-state" role="status">
-              <span className="spinner" />Finding your conversation…
+              <span className="spinner" />Loading your conversations…
             </div>
-          ) : conversationError && !conversation ? (
+          ) : conversationError && !conversations.length ? (
             <div className="conversation-list-state conversation-list-error" role="alert">
               <p>{conversationError}</p>
-              {!accountMessagingUnavailable && (
-                <button type="button" className="button conversation-retry" onClick={retryLoading} disabled={refreshing}>
-                  <RefreshCw size={15} />{refreshing ? 'Trying again…' : 'Try again'}
-                </button>
-              )}
-            </div>
-          ) : conversation?.otherUser && !conversation.historyHidden ? (
-            <article
-              className="conversation-card"
-              onContextMenu={onConversationContextMenu}
-              onTouchStart={onConversationTouchStart}
-              onTouchMove={onConversationTouchMove}
-              onTouchEnd={cancelLongPress}
-              onTouchCancel={cancelLongPress}
-              onClick={onConversationClick}
-            >
-              <Link
-                to={`/chat/${conversation._id}`}
-                className="conversation-card-link"
-                aria-label={`Open private chat with ${conversation.otherUser.displayName}`}
-              >
-                <div className="conversation-card-avatar">
-                  <Avatar user={conversation.otherUser} size="xl" />
-                  <span className={`presence-dot ${conversation.otherUser.isOnline ? 'online' : ''}`} />
-                </div>
-                <div className="conversation-card-copy">
-                  <div className="conversation-card-name-row">
-                    <strong>{conversation.otherUser.displayName}</strong>
-                    <span className={`conversation-presence ${conversation.otherUser.isOnline ? 'online-label' : ''}`}>
-                      {partnerPresence(conversation.otherUser)}
-                    </span>
-                  </div>
-                  <p>{lastMessagePreview(conversation.lastMessage, user._id)}</p>
-                </div>
-                <div className="conversation-card-meta">
-                  <time dateTime={conversation.lastMessageAt ?? undefined}>
-                    {formatConversationTime(conversation.lastMessageAt)}
-                  </time>
-                  {conversation.unreadCount > 0 && (
-                    <span className="conversation-unread-badge" aria-label={`${conversation.unreadCount} unread messages`}>
-                      {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
-                    </span>
-                  )}
-                </div>
-              </Link>
-              <button
-                type="button"
-                className="conversation-actions-button"
-                aria-label="Conversation actions"
-                aria-haspopup="menu"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  showActions(getMenuPosition(rect.right, rect.bottom, 2));
-                }}
-              >
-                <MoreHorizontal size={19} />
+              <button type="button" className="button conversation-retry" onClick={retryLoading} disabled={refreshing}>
+                <RefreshCw size={15} />{refreshing ? 'Trying again…' : 'Try again'}
               </button>
-            </article>
-          ) : (
-            <div className="conversation-list-state">
-              {conversation?.historyHidden
-                ? 'Your cleared conversation will return when a new message arrives.'
-                : 'Your private conversation is not available yet.'}
             </div>
+          ) : (
+            visibleConversations.length ? (
+              <div className="conversation-card-list">
+                {visibleConversations.map((conversation) => (
+                  <article
+                    key={conversation._id}
+                    className="conversation-card"
+                    onContextMenu={(event) => onConversationContextMenu(conversation, event)}
+                    onTouchStart={(event) => onConversationTouchStart(conversation, event)}
+                    onTouchMove={onConversationTouchMove}
+                    onTouchEnd={cancelLongPress}
+                    onTouchCancel={cancelLongPress}
+                    onClick={onConversationClick}
+                  >
+                    <Link
+                      to={`/chat/${conversation._id}`}
+                      className="conversation-card-link"
+                      aria-label={`Open private chat with ${conversation.otherUser.displayName}`}
+                    >
+                      <div className="conversation-card-avatar">
+                        <Avatar user={conversation.otherUser} size="xl" />
+                        <span className={`presence-dot ${conversation.otherUser.isOnline ? 'online' : ''}`} />
+                      </div>
+                      <div className="conversation-card-copy">
+                        <div className="conversation-card-name-row">
+                          <strong>{conversation.otherUser.displayName}</strong>
+                          <span className={`conversation-presence ${conversation.otherUser.isOnline ? 'online-label' : ''}`}>
+                            {partnerPresence(conversation.otherUser)}
+                          </span>
+                        </div>
+                        <p>{lastMessagePreview(conversation.lastMessage, user._id)}</p>
+                      </div>
+                      <div className="conversation-card-meta">
+                        <time dateTime={conversation.lastMessageAt ?? undefined}>
+                          {formatConversationTime(conversation.lastMessageAt)}
+                        </time>
+                        {conversation.unreadCount > 0 && (
+                          <span className="conversation-unread-badge" aria-label={`${conversation.unreadCount} unread messages`}>
+                            {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
+                          </span>
+                        )}
+                      </div>
+                    </Link>
+                    <button
+                      type="button"
+                      className="conversation-actions-button"
+                      aria-label={`Actions for conversation with ${conversation.otherUser.displayName}`}
+                      aria-haspopup="menu"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        showActions(conversation, getMenuPosition(rect.right, rect.bottom, 2));
+                      }}
+                    >
+                      <MoreHorizontal size={19} />
+                    </button>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="conversation-list-state">
+                {conversations.length
+                  ? 'Your cleared conversations will return when a new message arrives.'
+                  : 'You do not have any private conversations yet. Search for someone to say hello.'}
+                {!conversations.length && (
+                  <button type="button" className="button conversation-retry" onClick={() => setNewChatOpen(true)}>
+                    <Plus size={15} />Start a conversation
+                  </button>
+                )}
+              </div>
+            )
           )}
 
           <div className="conversation-list-note">
@@ -297,6 +312,12 @@ export default function ConversationListPage() {
           busy={deleting}
           onConfirm={deleteConversation}
           onCancel={() => !deleting && setConfirmation(null)}
+        />
+      )}
+      {newChatOpen && (
+        <NewChatDialog
+          onClose={() => setNewChatOpen(false)}
+          onSelect={(selectedUser) => startConversation(selectedUser._id)}
         />
       )}
     </main>

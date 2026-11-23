@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../middleware/auth.js';
-import { getPrivateConversation, assertConversationAccess } from '../services/conversation.js';
+import { assertConversationAccess } from '../services/conversation.js';
 import {
   createMessage,
   refreshConversationLatest,
@@ -21,11 +21,13 @@ const deleteScopeSchema = z.object({ scope: z.enum(['me', 'both']) }).strict();
 const newMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('text'),
+    conversationId: z.string().regex(objectIdPattern),
     text: z.string().trim().min(1).max(5000),
     clientMessageId: z.string().min(1).max(100)
   }).strict(),
   z.object({
     type: z.literal('image'),
+    conversationId: z.string().regex(objectIdPattern),
     text: z.string().max(1000).optional().default(''),
     clientMessageId: z.string().min(1).max(100),
     imageUrl: z.string().url().refine((value) => {
@@ -38,7 +40,7 @@ const newMessageSchema = z.discriminatedUnion('type', [
 router.post('/', async (req, res, next) => {
   try {
     const input = newMessageSchema.parse(req.body);
-    const conversation = await getPrivateConversation();
+    const conversation = await assertConversationAccess(input.conversationId, req.user._id);
     const recipientId = conversation.participants.find((id) => String(id) !== String(req.user._id));
     const message = await createMessage({
       conversation,
@@ -66,8 +68,9 @@ router.post('/', async (req, res, next) => {
 router.patch('/:id/read', async (req, res, next) => {
   try {
     if (!objectIdPattern.test(req.params.id)) return res.status(400).json({ error: 'Invalid message ID.' });
-    const conversation = await getPrivateConversation();
-    await assertConversationAccess(conversation._id, req.user._id);
+    const target = await Message.findById(req.params.id).select('conversationId');
+    if (!target) return res.status(404).json({ error: 'Message not found.' });
+    const conversation = await assertConversationAccess(target.conversationId, req.user._id);
     const visibleFilter = {
       ...visibleMessagesFilter(conversation, req.user._id),
       _id: req.params.id
@@ -91,6 +94,7 @@ router.patch('/:id/read', async (req, res, next) => {
       });
     }
     const payload = {
+      conversationId: String(conversation._id),
       messageId: String(message._id),
       status: message.status,
       readerId: String(req.user._id),
@@ -107,8 +111,9 @@ router.post('/:id/reactions', async (req, res, next) => {
   try {
     if (!objectIdPattern.test(req.params.id)) return res.status(400).json({ error: 'Invalid message ID.' });
     const { emoji } = z.object({ emoji: z.enum(allowedReactions) }).strict().parse(req.body);
-    const conversation = await getPrivateConversation();
-    await assertConversationAccess(conversation._id, req.user._id);
+    const target = await Message.findById(req.params.id).select('conversationId');
+    if (!target) return res.status(404).json({ error: 'Message not found.' });
+    const conversation = await assertConversationAccess(target.conversationId, req.user._id);
     const message = await Message.findOne({
       ...visibleMessagesFilter(conversation, req.user._id),
       _id: req.params.id
@@ -142,8 +147,9 @@ router.delete('/:id', async (req, res, next) => {
   try {
     if (!objectIdPattern.test(req.params.id)) return res.status(400).json({ error: 'Invalid message ID.' });
     const { scope } = deleteScopeSchema.parse(req.body);
-    const conversation = await getPrivateConversation();
-    await assertConversationAccess(conversation._id, req.user._id);
+    const target = await Message.findById(req.params.id).select('conversationId');
+    if (!target) return res.status(404).json({ error: 'Message not found.' });
+    const conversation = await assertConversationAccess(target.conversationId, req.user._id);
     const visibleFilter = {
       ...visibleMessagesFilter(conversation, req.user._id),
       _id: req.params.id

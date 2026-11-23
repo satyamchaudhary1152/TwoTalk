@@ -1,41 +1,64 @@
 import { Conversation } from '../models/Conversation.js';
 import { User } from '../models/User.js';
-import { env } from '../config/env.js';
 import { getUserHistoryCutoff } from './messageVisibility.js';
 
-export async function getPrivateConversation() {
-  const allowedUsernames = (await User.find({ username: { $in: env.allowedAccounts.map((account) => account.username) } })
-    .select('_id')).map((user) => user._id);
-  if (allowedUsernames.length !== 2) throw new Error('Both authorized accounts must be created before the chat is available.');
+const objectIdPattern = /^[a-f\d]{24}$/i;
 
-  const pairKey = allowedUsernames.map(String).sort().join(':');
-  let conversation = await Conversation.findOne({ pairKey });
-  if (!conversation) {
-    try {
-      conversation = await Conversation.create({ pairKey, participants: allowedUsernames });
-    } catch (error) {
-      if (error?.name !== 'MongoServerError' || error.code !== 11000) throw error;
-      conversation = await Conversation.findOne({ pairKey });
-    }
-  }
-  const actualParticipants = conversation?.participants.map(String).sort().join(':');
-  if (!conversation || actualParticipants !== pairKey) {
-    throw new Error('The private conversation does not match the two authorized accounts.');
+function httpError(message, status) {
+  return Object.assign(new Error(message), { status });
+}
+
+function sortedPairKey(firstUserId, secondUserId) {
+  return [String(firstUserId), String(secondUserId)].sort().join(':');
+}
+
+function assertConversationPair(conversation, pairKey) {
+  const actualPairKey = conversation?.participants.map(String).sort().join(':');
+  if (!conversation || actualPairKey !== pairKey || conversation.pairKey !== pairKey) {
+    throw httpError('Conversation participant data is inconsistent.', 409);
   }
   return conversation;
 }
 
+export async function startOrGetPrivateConversation(userId, otherUserId) {
+  const currentId = String(userId);
+  const otherId = String(otherUserId);
+  if (!objectIdPattern.test(currentId) || !objectIdPattern.test(otherId)) {
+    throw httpError('Invalid user ID.', 400);
+  }
+  if (currentId === otherId) throw httpError('You cannot start a conversation with yourself.', 400);
+
+  const users = await User.find({ _id: { $in: [currentId, otherId] } }).select('_id');
+  if (new Set(users.map((user) => String(user._id))).size !== 2) {
+    throw httpError('User not found.', 404);
+  }
+
+  const pairKey = sortedPairKey(currentId, otherId);
+  let conversation = await Conversation.findOne({ pairKey });
+  if (conversation) return assertConversationPair(conversation, pairKey);
+
+  try {
+    conversation = await Conversation.create({
+      pairKey,
+      participants: [currentId, otherId].sort()
+    });
+  } catch (error) {
+    if (error?.code !== 11000) throw error;
+    conversation = await Conversation.findOne({ pairKey });
+    if (!conversation) throw error;
+  }
+  return assertConversationPair(conversation, pairKey);
+}
+
 export async function assertConversationAccess(conversationId, userId) {
+  const id = String(conversationId);
+  if (!objectIdPattern.test(id)) throw httpError('Invalid conversation ID.', 400);
   const conversation = await Conversation.findOne({
-    _id: conversationId,
+    _id: id,
     participants: userId,
     $expr: { $eq: [{ $size: '$participants' }, 2] }
   });
-  if (!conversation) {
-    const error = new Error('Conversation not found.');
-    error.status = 404;
-    throw error;
-  }
+  if (!conversation) throw httpError('Conversation not found.', 404);
   return conversation;
 }
 

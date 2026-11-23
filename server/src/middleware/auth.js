@@ -1,10 +1,6 @@
 import jwt from 'jsonwebtoken';
-import { User } from '../models/User.js';
 import { env } from '../config/env.js';
-
-function isAllowedAccount(user) {
-  return env.allowedAccounts.some((account) => account.username === user.username && account.email === user.email);
-}
+import { User } from '../models/User.js';
 
 export async function authenticate(req, res, next) {
   try {
@@ -24,5 +20,5 @@ export async function authenticate(req, res, next) {
 }
 
 export function socketUserIsAllowed(user) {
-  return Boolean(user && isAllowedAccount(user));
+  return Boolean(user);
 }
