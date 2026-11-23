@@ -10,6 +10,7 @@ import { AuthenticatedAppContext } from '../context/AuthenticatedAppContext';
 import useCall from '../hooks/useCall';
 import { api, socketUrl } from '../services/api';
 import { getSavedTheme, THEMES } from '../utils/themes';
+import { getPushDeviceId } from '../utils/pushNotifications';
 
 function messageIsNewer(message, previous) {
   if (!previous) return true;
@@ -128,7 +129,14 @@ export default function AuthenticatedApp() {
   }, []);
 
   useEffect(() => {
+    let deviceId = null;
+    try {
+      deviceId = getPushDeviceId();
+    } catch {
+      toast.error('Active notification suppression is unavailable on this device.');
+    }
     const connection = io(socketUrl(), {
+      auth: deviceId ? { deviceId } : {},
       withCredentials: true,
       reconnection: true,
       reconnectionAttempts: Infinity
@@ -182,13 +190,6 @@ export default function AuthenticatedApp() {
         setConversations((items) => items.map((item) => String(item._id) === String(message.conversationId)
           ? { ...item, unreadCount: item.unreadCount + 1 }
           : item));
-        if (document.visibilityState === 'hidden' && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification(current?.otherUser?.displayName ?? 'New message', {
-            body: message.type === 'image' ? 'Sent you a photo' : message.text,
-            icon: '/icons/icon-192.svg',
-            tag: message._id
-          });
-        }
       }
     };
     const onMessageRead = ({ conversationId, messageId, readerId, status }) => {
@@ -356,6 +357,28 @@ export default function AuthenticatedApp() {
     });
     return () => {
       if (socket.connected) socket.emit('leave_conversation', { conversationId: activeConversationId });
+    };
+  }, [activeConversationId, connected, socket]);
+
+  useEffect(() => {
+    if (!socket || !connected) return undefined;
+    const updateActiveState = () => {
+      socket.emit('active_state', {
+        conversationId: activeConversationId,
+        visible: document.visibilityState === 'visible' && document.hasFocus()
+      });
+    };
+    updateActiveState();
+    document.addEventListener('visibilitychange', updateActiveState);
+    window.addEventListener('focus', updateActiveState);
+    window.addEventListener('blur', updateActiveState);
+    return () => {
+      document.removeEventListener('visibilitychange', updateActiveState);
+      window.removeEventListener('focus', updateActiveState);
+      window.removeEventListener('blur', updateActiveState);
+      if (socket.connected) {
+        socket.emit('active_state', { conversationId: null, visible: false });
+      }
     };
   }, [activeConversationId, connected, socket]);
 

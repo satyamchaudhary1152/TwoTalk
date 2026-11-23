@@ -4,6 +4,7 @@ import { env } from './config/env.js';
 import { connectDatabase } from './config/database.js';
 import { initializeSockets } from './sockets/index.js';
 import { User } from './models/User.js';
+import { startPushNotificationWorker } from './services/pushNotifications.js';
 
 const server = http.createServer(app);
 
@@ -11,6 +12,7 @@ try {
   await connectDatabase();
   await User.updateMany({ isOnline: true }, { $set: { isOnline: false, lastSeen: new Date() } });
   initializeSockets(server);
+  startPushNotificationWorker();
   server.listen(env.PORT, () => {
     console.log(`TwoTalk API listening on port ${env.PORT}`);
   });

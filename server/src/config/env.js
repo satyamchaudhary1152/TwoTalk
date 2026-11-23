@@ -27,7 +27,10 @@ const schema = z.object({
   STUN_URLS: z.string().default('stun:stun.l.google.com:19302'),
   TURN_URLS: z.string().optional().default(''),
   TURN_SHARED_SECRET: z.string().optional(),
-  TURN_CREDENTIAL_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600)
+  TURN_CREDENTIAL_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional()
 });
 
 const parsed = schema.safeParse(process.env);
@@ -57,6 +60,13 @@ if (turnUrls.some((url) => !/^turns?:/i.test(url))) {
 if (turnUrls.length && !config.TURN_SHARED_SECRET) {
   throw new Error('TURN_SHARED_SECRET is required when TURN_URLS is configured.');
 }
+const vapidSettings = [config.VAPID_PUBLIC_KEY, config.VAPID_PRIVATE_KEY, config.VAPID_SUBJECT];
+if (vapidSettings.some(Boolean) && !vapidSettings.every(Boolean)) {
+  throw new Error('VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT must be configured together.');
+}
+if (config.VAPID_SUBJECT && !/^(mailto:.+|https:\/\/.+)$/i.test(config.VAPID_SUBJECT)) {
+  throw new Error('VAPID_SUBJECT must be a mailto: address or HTTPS URL.');
+}
 
 function normalizeOrigin(value) {
   const parsedUrl = new URL(value);
@@ -70,6 +80,7 @@ export const env = {
   ...config,
   stunUrls,
   turnUrls,
+  vapidConfigured: vapidSettings.some(Boolean) && vapidSettings.every(Boolean),
   clientOrigins: [...new Set([config.CLIENT_URL, ...(config.CLIENT_URLS ?? '').split(',')]
     .map((origin) => origin.trim())
     .filter(Boolean)

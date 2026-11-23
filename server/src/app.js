@@ -10,6 +10,7 @@ import conversationRoutes from './routes/conversations.js';
 import messageRoutes from './routes/messages.js';
 import uploadRoutes from './routes/uploads.js';
 import callRoutes from './routes/calls.js';
+import pushRoutes from './routes/push.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 export const app = express();
@@ -64,6 +65,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/calls', callRoutes);
+app.use('/api/push', pushRoutes);
 app.use('/api/uploads', uploadLimiter, uploadRoutes);
 app.use(notFound);
 app.use(errorHandler);

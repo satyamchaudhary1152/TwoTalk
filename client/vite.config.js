@@ -11,7 +11,7 @@ export default defineConfig({
       manifest: {
         name: 'TwoTalk',
         short_name: 'TwoTalk',
-        description: 'A private space for two.',
+        description: 'A private space for your conversations.',
         theme_color: '#11131b',
         background_color: '#11131b',
         display: 'standalone',
@@ -24,6 +24,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        importScripts: ['/push-sw.js'],
         navigateFallback: '/offline.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/socket\.io\//]
       },

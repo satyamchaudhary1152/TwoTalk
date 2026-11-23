@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
+import { disableDevicePushNotifications, unsubscribeLocalPush } from '../utils/pushNotifications';
 import toast from 'react-hot-toast';
 
 const AuthContext = createContext(null);
@@ -38,6 +39,12 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
+    try {
+      await disableDevicePushNotifications();
+    } catch {
+      await unsubscribeLocalPush().catch(() => {});
+      toast.error('Notifications for this device could not be fully disabled.');
+    }
     try { await api.post('/auth/logout', {}); }
     finally { setUser(null); }
   }, []);

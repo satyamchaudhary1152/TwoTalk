@@ -1,22 +1,22 @@
 # TwoTalk
 
-TwoTalk is a private real-time messaging application. Its current messaging and calling experience remains limited to the two configured legacy accounts; account registration and authentication now support additional users ahead of the multi-user messaging phase. It uses React/Vite, Express, MongoDB, Socket.IO, JWT cookies, Cloudinary, and a static-asset-only PWA service worker.
+TwoTalk is a private real-time messaging application for registered users. It supports separate one-to-one conversations, real-time messaging, and WebRTC audio/video calls. It uses React/Vite, Express, MongoDB, Socket.IO, JWT cookies, Cloudinary, and a Workbox-powered PWA.
 
 ## What is implemented
 
 - Users can register with a username, country-coded phone number, and password. Phone numbers are normalized and private; new registrations do not verify phone ownership.
 - Login accepts a username or phone number and password. Legacy email login remains supported.
-- Legacy messaging sockets and conversations remain limited to the two configured accounts until the multi-user messaging phase.
+- Authenticated users can search for other users and hold separate private one-to-one conversations. The two configured legacy accounts and their existing conversation history remain supported.
 - Password hashing, HTTP-only JWT cookie, authenticated REST requests and sockets, CORS allowlisting, Helmet, and rate limits for login and upload.
 - Persisted text and image messages, chronological history with cursor pagination, idempotency IDs, delivery/read state, typing state, online presence, and per-message reactions.
 - Per-user message hiding, per-user conversation-history clearing, Delete for Both, and clear-all-for-me use persistent visibility markers; cleared history stays hidden while later messages can start a fresh visible history. Cloudinary assets are retained rather than deleted during message removal.
 - One-to-one audio and video calls using WebRTC for media and the authenticated Socket.IO connection for signaling; call history stores metadata only, never audio or video.
 - Incoming/outgoing call states, accept/decline, timeout/busy handling, call duration, mute/camera controls, mobile camera switching where supported, and media cleanup on disconnect.
 - Cloudinary uploads with a 5 MB default limit, an allowlist of image MIME types, file-signature checks, and server-side credentials.
-- Responsive login/chat/settings UI, four selectable color themes (Midnight, Lavender, Rose, and Daylight) saved per device, emoji picker, image preview/viewer, in-app connection state, and browser notification permission support.
-- Installable PWA shell. The service worker precaches static assets only; it does not cache private API responses or messages.
+- Responsive login/chat/settings UI, four selectable color themes (Midnight, Lavender, Rose, and Daylight) saved per device, emoji picker, image preview/viewer, in-app connection state, and opt-in Web Push notifications when configured.
+- Installable PWA shell. The service worker precaches static assets only; it does not cache private API responses or messages. On supported browsers, subscribed devices can receive background message notifications and open the correct conversation.
 
-TwoTalk is **not end-to-end encrypted**. Browser notifications require the application to be running in a supported browser; background push delivery is not included. Unsent messages are not placed in a retry queue. Socket presence is process-local, so deploy a single backend instance unless shared presence/adapter infrastructure is added.
+TwoTalk is **not end-to-end encrypted**. Push delivery depends on browser/device support, notification permission, and the push provider; delivery is best-effort and may be delayed by the platform. Notifications use the operating system's standard sound and vibration settings where permitted; custom MP3 notification sounds are not supported. Unsent chat messages are not placed in a retry queue. Socket presence and active-device visibility are process-local, so deploy a single backend instance unless shared presence/adapter infrastructure is added.
 
 ## Local development
 
@@ -85,13 +85,20 @@ Use the first only in a reviewed non-production environment and the second only 
 
 Backend variables are documented in `server/.env.example`. `CLIENT_URL` is the primary exact frontend origin; optional comma-separated `CLIENT_URLS` adds allowed origins. Set the same origin(s) in your Render service. Cookie authentication uses `HttpOnly` and `SameSite=Lax` for local development; production uses `SameSite=None; Secure` for separate Render origins and rejects requests carrying an Origin outside the exact CORS allowlist.
 
+Push notification endpoints accept HTTPS subscriptions from supported browser push services (FCM, Mozilla, and Apple); subscription endpoints and encryption keys are never returned by the API. New push collections create their own unique subscription and delivery indexes. No existing user, message, or conversation documents are changed.
+
 Frontend values are in `client/.env.example`:
 
 - `VITE_API_URL`: backend origin, no trailing slash; blank uses the local proxy.
 - `VITE_SOCKET_URL`: Socket.IO backend origin; blank uses the current host/local proxy.
 - `VITE_MAX_IMAGE_SIZE_MB`: client-side precheck; the backend limit remains authoritative.
+- `VITE_VAPID_PUBLIC_KEY`: optional public VAPID key used to detect a frontend/backend key mismatch. If set, it must exactly match the backend `VAPID_PUBLIC_KEY`.
 
-All secrets stay server-side. Do not add credentials to `VITE_*` variables.
+Background notifications require the backend-only `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` variables. Configure all three together; leaving all three empty disables push notifications. The corresponding public key may also be set as `VITE_VAPID_PUBLIC_KEY` for mismatch detection. Keep the private key only in the backend environment; never put it in source control or any `VITE_*` variable. The public key is safe to expose to the authenticated client.
+
+Generate a key pair in a secure terminal with `npm exec --workspace server -- web-push generate-vapid-keys`; store the output directly in the backend's secret manager/environment and do not paste it into chat or source control. Use a valid `mailto:` address or HTTPS URL for `VAPID_SUBJECT`.
+
+Push subscriptions are stored per user and device in MongoDB. The backend tracks per-message delivery attempts to avoid duplicates and retries temporary provider failures; expired subscriptions are removed. Logout removes only the current browser profile's subscription. Push payloads include the sender display name, message preview, and conversation ID; image messages use a generic photo preview. Avoid sensitive message text because it may appear on a locked device.
 
 ## Render deployment
 
@@ -125,8 +132,8 @@ Add these values to the Render backend environment, not the static-site environm
 ### Render services
 
 1. Create both services from `render.yaml`, or create them manually from the repository root.
-2. Backend Web Service: build `npm install`, start `npm start`; set `NODE_ENV=production`, `MONGODB_URI`, a generated `JWT_SECRET`, both users' username/email/display name/password values, `CLIENT_URL` to the exact static-site URL, and the Cloudinary credentials. Render supplies `PORT`.
-3. Static Site: build `npm install && npm run build --workspace client`; publish directory `client/dist`. Set `VITE_API_URL` and `VITE_SOCKET_URL` to the backend's HTTPS origin and redeploy after changing them.
+2. Backend Web Service: build `npm install`, start `npm start`; set `NODE_ENV=production`, `MONGODB_URI`, a generated `JWT_SECRET`, both legacy users' username/email/display name/password values, `CLIENT_URL` to the exact static-site URL, the Cloudinary credentials, and all three VAPID variables. Render supplies `PORT`.
+3. Static Site: build `npm install && npm run build --workspace client`; publish directory `client/dist`. Set `VITE_API_URL` and `VITE_SOCKET_URL` to the backend's HTTPS origin. Optionally set `VITE_VAPID_PUBLIC_KEY` to the same value as backend `VAPID_PUBLIC_KEY`. Rebuild/redeploy the static site after changing frontend values.
 4. On a brand-new database only, use the backend's Render Shell to run `npm run seed --workspace server` for the two legacy accounts. The seed skips existing users and does not reset passwords.
 5. Confirm `https://<backend-host>/api/health`, then sign in as both seeded accounts from separate browser profiles. Verify a text message, image upload, refresh persistence, and PWA installation on Android Chrome.
 6. Configure TURN as described above, then test audio/video calls from two separate authenticated browsers/devices, including accept, decline, mute, camera-off, and network changes. A successful production build does not verify real-world media connectivity.

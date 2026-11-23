@@ -743,6 +743,11 @@ body { font-size: var(--type-body); }
 .theme-option-copy strong { font-size: var(--type-caption); }
 .theme-option-copy small { font-size: 11px; }
 .settings-row { min-height: 54px; }
+.notification-settings-row { gap: 12px; }
+.notification-settings-row .settings-copy { min-width: 0; }
+.notification-toggle { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--accent-soft); color: var(--accent-bright); font-size: var(--type-caption); font-weight: 600; cursor: pointer; }
+.notification-toggle:disabled { opacity: .55; cursor: wait; }
+.notification-help { margin: 0 0 10px 42px; color: var(--muted); font-size: var(--type-caption); line-height: 1.5; }
 .settings-footnote { font-size: var(--type-caption); }
 .deletion-confirm-card h2 { font-size: 22px; }
 .deletion-confirm-card p { font-size: var(--type-small); }

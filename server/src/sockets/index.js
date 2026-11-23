@@ -10,6 +10,11 @@ import { createMessage, serializeMessage } from '../services/messages.js';
 import { isMessageVisibleToUser, visibleMessagesFilter } from '../services/messageVisibility.js';
 import { socketUserIsAllowed } from '../middleware/auth.js';
 import { registerCallHandlers, terminateCallForUser } from './calls.js';
+import {
+  registerActiveDeviceSocket,
+  removeActiveDeviceSocket,
+  updateActiveDeviceSocket
+} from '../services/activeDevices.js';
 
 let io;
 const userConnections = new Map();
@@ -20,6 +25,11 @@ const acknowledge = (callback, response) => {
 };
 const objectIdPattern = /^[a-f\d]{24}$/i;
 const joinSchema = z.object({ conversationId: z.string().regex(objectIdPattern) }).strict();
+const activeStateSchema = z.object({
+  conversationId: z.string().regex(objectIdPattern).nullable(),
+  visible: z.boolean()
+}).strict();
+const deviceIdSchema = z.string().uuid();
 const sendSchema = z.object({
   conversationId: z.string().regex(objectIdPattern),
   type: z.literal('text').default('text'),
@@ -113,6 +123,8 @@ export function initializeSockets(httpServer) {
       const user = await User.findById(payload.sub);
       if (!socketUserIsAllowed(user)) return next(new Error('Unauthorized account.'));
       socket.data.user = user;
+      const deviceId = deviceIdSchema.safeParse(socket.handshake.auth?.deviceId);
+      socket.data.deviceId = deviceId.success ? deviceId.data : null;
       next();
     } catch (error) {
       next(new Error(error.name === 'TokenExpiredError' ? 'Session expired.' : 'Unauthorized connection.'));
@@ -128,6 +140,7 @@ export function initializeSockets(httpServer) {
 
     socket.on('disconnect', async () => {
       if (!connectionRegistered) return;
+      removeActiveDeviceSocket(userId, socket.data.deviceId, socket.id);
       try {
         const activeConnections = userConnections.get(userId) ?? 0;
         if (activeConnections <= 1) {
@@ -149,6 +162,7 @@ export function initializeSockets(httpServer) {
 
     try {
       await socket.join(userRoom(userId));
+      registerActiveDeviceSocket(userId, socket.data.deviceId, socket.id);
       const existingConnections = userConnections.get(userId) ?? 0;
       userConnections.set(userId, existingConnections + 1);
       connectionRegistered = true;
@@ -160,6 +174,26 @@ export function initializeSockets(httpServer) {
           acknowledge(callback, { ok: true, conversationId: String(conversation._id) });
         } catch {
           acknowledge(callback, { error: 'Conversation access denied.' });
+        }
+      });
+
+      socket.on('active_state', async (raw, callback) => {
+        try {
+          const state = activeStateSchema.parse(raw);
+          if (state.conversationId) {
+            await assertConversationAccess(state.conversationId, user._id);
+          }
+          updateActiveDeviceSocket(userId, socket.data.deviceId, socket.id, {
+            conversationId: state.conversationId,
+            visible: state.visible
+          });
+          acknowledge(callback, { ok: true });
+        } catch {
+          updateActiveDeviceSocket(userId, socket.data.deviceId, socket.id, {
+            conversationId: null,
+            visible: false
+          });
+          acknowledge(callback, { error: 'Invalid active state.' });
         }
       });
 

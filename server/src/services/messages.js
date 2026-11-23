@@ -2,6 +2,15 @@ import { Message } from '../models/Message.js';
 import { Conversation } from '../models/Conversation.js';
 import { nextMessageCreatedAt } from './conversation.js';
 import { visibleMessagesFilter } from './messageVisibility.js';
+import { enqueuePrivateMessageNotification } from './pushNotifications.js';
+
+async function queueMessageNotification(message, conversation) {
+  try {
+    await enqueuePrivateMessageNotification(message, conversation);
+  } catch (error) {
+    console.error('Unable to queue a message notification:', error?.name ?? 'PushError');
+  }
+}
 
 async function ensureMessageIsAfterHistoryCutoffs(message) {
   let current = message;
@@ -40,7 +49,12 @@ async function updateConversationLatest(conversation, message) {
 
 export async function createMessage({ conversation, senderId, type, text = '', image = null, clientMessageId, status = 'sent' }) {
   const existing = await Message.findOne({ senderId, clientMessageId });
-  if (existing) return existing;
+  if (existing) {
+    if (String(existing.conversationId) === String(conversation._id)) {
+      await queueMessageNotification(existing, conversation);
+    }
+    return existing;
+  }
 
   const createdAt = await nextMessageCreatedAt(conversation._id);
   let message;
@@ -60,10 +74,14 @@ export async function createMessage({ conversation, senderId, type, text = '', i
     if (error?.code !== 11000) throw error;
     const duplicate = await Message.findOne({ senderId, clientMessageId });
     if (!duplicate) throw error;
+    if (String(duplicate.conversationId) === String(conversation._id)) {
+      await queueMessageNotification(duplicate, conversation);
+    }
     return duplicate;
   }
   message = await ensureMessageIsAfterHistoryCutoffs(message);
   await updateConversationLatest(conversation, message);
+  await queueMessageNotification(message, conversation);
   return message;
 }
 
