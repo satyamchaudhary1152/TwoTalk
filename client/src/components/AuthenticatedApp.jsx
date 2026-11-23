@@ -4,6 +4,7 @@ import { io } from 'socket.io-client';
 import toast from 'react-hot-toast';
 import CallOverlay from './CallOverlay';
 import InstallPrompt from './InstallPrompt';
+import NotificationOnboarding from './NotificationOnboarding';
 import SettingsDialog from './SettingsDialog';
 import { useAuth } from '../context/AuthContext';
 import { AuthenticatedAppContext } from '../context/AuthenticatedAppContext';
@@ -479,6 +480,7 @@ export default function AuthenticatedApp() {
     <AuthenticatedAppContext.Provider value={contextValue}>
       <Outlet context={contextValue} />
       <InstallPrompt />
+      <NotificationOnboarding userId={String(user._id)} />
       {callControls.call && <CallOverlay
         call={callControls.call}
         localStream={callControls.localStream}

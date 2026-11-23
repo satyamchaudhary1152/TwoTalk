@@ -6,9 +6,9 @@ import ProfilePhotoViewer from './ProfilePhotoViewer';
 import { api } from '../services/api';
 import { THEMES } from '../utils/themes';
 import {
-  applicationServerKeyBytes,
   disableDevicePushNotifications,
   getPushDeviceId,
+  registerDevicePushSubscription,
   supportsPushNotifications
 } from '../utils/pushNotifications';
 
@@ -33,13 +33,11 @@ export default function SettingsDialog({ user, onClose, onUserUpdated, theme, on
       try {
         const deviceId = getPushDeviceId();
         const config = await api.get(`/push/config?deviceId=${encodeURIComponent(deviceId)}`);
-        const registration = await navigator.serviceWorker.getRegistration();
-        const subscription = await registration?.pushManager.getSubscription();
         if (!active) return;
         setPushConfig(config);
         setNotificationState(Notification.permission === 'denied'
           ? 'denied'
-          : config.enabled && subscription ? 'enabled' : 'disabled');
+          : config.enabled ? 'enabled' : 'disabled');
       } catch {
         if (!active) return;
         setNotificationState('error');
@@ -88,70 +86,37 @@ export default function SettingsDialog({ user, onClose, onUserUpdated, theme, on
   async function enableNotifications() {
     setNotificationBusy(true);
     setNotificationMessage('');
-    let createdSubscription = false;
-    let cleanupFailed = false;
     try {
-      if (!supportsPushNotifications()) {
+      const result = await registerDevicePushSubscription({
+        userId: user._id,
+        requestPermission: true,
+        knownConfig: pushConfig
+      });
+      setPushConfig(result.config ?? null);
+      if (result.status === 'unsupported') {
         setNotificationState('unsupported');
         return;
       }
-      const deviceId = getPushDeviceId();
-      const config = await api.get(`/push/config?deviceId=${encodeURIComponent(deviceId)}`);
-      setPushConfig(config);
-      if (!config.configured || !config.publicKey) {
+      if (result.status === 'unconfigured') {
         setNotificationState('unconfigured');
         setNotificationMessage('Background notifications are not configured on this server yet.');
         return;
       }
-      const buildPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY?.trim();
-      if (buildPublicKey && buildPublicKey !== config.publicKey) {
-        setNotificationState('error');
-        setNotificationMessage('Notification keys do not match. Please contact the TwoTalk administrator.');
-        return;
-      }
-      if (Notification.permission === 'denied') {
+      if (result.status === 'denied') {
         setNotificationState('denied');
         setNotificationMessage('Notifications are blocked. Allow them for TwoTalk in your browser or device settings.');
         return;
       }
-      const permission = Notification.permission === 'granted'
-        ? 'granted'
-        : await Notification.requestPermission();
-      if (permission !== 'granted') {
-        setNotificationState('denied');
-        setNotificationMessage('Notification permission was not granted.');
+      if (result.status === 'permission-required') {
+        setNotificationState('disabled');
+        setNotificationMessage('Enable notification permission in your browser to continue.');
         return;
       }
-
-      const currentRegistration = await navigator.serviceWorker.getRegistration();
-      if (!currentRegistration) throw new Error('No service worker is registered. Refresh TwoTalk and try again.');
-      const registration = await navigator.serviceWorker.ready;
-      let subscription = await registration.pushManager.getSubscription();
-      if (!subscription) {
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: applicationServerKeyBytes(config.publicKey)
-        });
-        createdSubscription = true;
-      }
-      await api.post('/push/subscriptions', {
-        deviceId,
-        subscription: subscription.toJSON()
-      });
       setNotificationState('enabled');
       toast.success('Background notifications enabled on this device');
     } catch (error) {
-      if (createdSubscription) {
-        try {
-          const registration = await navigator.serviceWorker.getRegistration();
-          const subscription = await registration?.pushManager.getSubscription();
-          await subscription?.unsubscribe();
-        } catch {
-          cleanupFailed = true;
-        }
-      }
       setNotificationState('error');
-      setNotificationMessage(`${error.message || 'Notifications could not be enabled.'}${cleanupFailed ? ' A temporary browser subscription could not be removed.' : ''}`);
+      setNotificationMessage(error.message || 'Notifications could not be enabled.');
     } finally {
       setNotificationBusy(false);
     }
@@ -161,7 +126,7 @@ export default function SettingsDialog({ user, onClose, onUserUpdated, theme, on
     setNotificationBusy(true);
     setNotificationMessage('');
     try {
-      await disableDevicePushNotifications();
+      await disableDevicePushNotifications({ userId: user._id });
       setNotificationState('disabled');
       toast.success('Notifications disabled on this device');
     } catch (error) {

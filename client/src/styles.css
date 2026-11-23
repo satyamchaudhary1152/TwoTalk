@@ -749,6 +749,16 @@ body { font-size: var(--type-body); }
 .notification-toggle:disabled { opacity: .55; cursor: wait; }
 .notification-help { margin: 0 0 10px 42px; color: var(--muted); font-size: var(--type-caption); line-height: 1.5; }
 .settings-footnote { font-size: var(--type-caption); }
+.notification-onboarding { position: fixed; right: 20px; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 16; width: min(390px, calc(100vw - 32px)); pointer-events: none; }
+.notification-onboarding-card { padding: 17px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); pointer-events: auto; }
+.notification-onboarding-heading { display: flex; align-items: center; gap: 10px; }
+.notification-onboarding-heading .settings-icon { flex: 0 0 auto; }
+.notification-onboarding-heading h2 { margin: 0; font-size: var(--type-body); font-weight: 600; line-height: 1.35; }
+.notification-onboarding-card > p { margin: 10px 0 14px; color: var(--muted); font-size: var(--type-small); line-height: 1.55; }
+.notification-onboarding-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.notification-enable-button { min-height: 38px; padding: 0 13px; font-size: var(--type-caption); }
+.notification-dismiss-button { min-height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--muted); font-size: var(--type-caption); cursor: pointer; }
+.notification-dismiss-button:hover { background: var(--surface-raised); color: var(--text); }
 .deletion-confirm-card h2 { font-size: 22px; }
 .deletion-confirm-card p { font-size: var(--type-small); }
 .deletion-confirm-actions button, .delete-action-menu button { min-height: 42px; font-size: var(--type-caption); }
@@ -824,6 +834,8 @@ body { font-size: var(--type-body); }
   .conversation-actions-button { width: 38px; height: 40px; margin-right: 4px; }
   .new-chat-dialog { max-height: calc(var(--visual-viewport-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .settings-card, .image-preview-card { max-height: calc(var(--visual-viewport-height, 100dvh) - 24px); }
+  .notification-onboarding { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; width: auto; }
+  .notification-onboarding-card { padding: 15px; }
   .profile-photo-viewer { padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); }
   .profile-photo-image { max-width: 100%; max-height: min(72vh, 620px); }
   .profile-photo-close { top: 4px; right: 4px; }

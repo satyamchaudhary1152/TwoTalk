@@ -98,7 +98,7 @@ Background notifications require the backend-only `VAPID_PUBLIC_KEY`, `VAPID_PRI
 
 Generate a key pair in a secure terminal with `npm exec --workspace server -- web-push generate-vapid-keys`; store the output directly in the backend's secret manager/environment and do not paste it into chat or source control. Use a valid `mailto:` address or HTTPS URL for `VAPID_SUBJECT`.
 
-Push subscriptions are stored per user and device in MongoDB. The backend tracks per-message delivery attempts to avoid duplicates and retries temporary provider failures; expired subscriptions are removed. Logout removes only the current browser profile's subscription. Push payloads include the sender display name, message preview, and conversation ID; image messages use a generic photo preview. Avoid sensitive message text because it may appear on a locked device.
+Push subscriptions are stored per user and device in MongoDB. The backend tracks per-message delivery attempts to avoid duplicates and retries temporary provider failures; expired subscriptions are removed. After sign-in, a device with granted permission is subscribed automatically when needed; default permission gets a dismissible enable prompt, while denied permission gets browser-settings guidance. A user's dismissal and manual opt-out are remembered per account and device. The Settings toggle remains available to re-enable notifications. Logout removes only the current browser profile's subscription without removing subscriptions from other devices. Push payloads include the sender display name, message preview, and conversation ID; image messages use a generic photo preview. Avoid sensitive message text because it may appear on a locked device.
 
 ## Render deployment
 

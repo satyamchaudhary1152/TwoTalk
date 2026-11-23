@@ -40,14 +40,14 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     try {
-      await disableDevicePushNotifications();
+      await disableDevicePushNotifications({ userId: user?._id, rememberOptOut: false });
     } catch {
       await unsubscribeLocalPush().catch(() => {});
       toast.error('Notifications for this device could not be fully disabled.');
     }
     try { await api.post('/auth/logout', {}); }
     finally { setUser(null); }
-  }, []);
+  }, [user?._id]);
 
   const value = useMemo(() => ({
     user, setUser, loading, login, register, logout
