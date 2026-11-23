@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Bell, Check, ImagePlus, LogOut, Palette, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from './Avatar';
+import ProfilePhotoViewer from './ProfilePhotoViewer';
 import { api } from '../services/api';
 import { THEMES } from '../utils/themes';
 
@@ -9,6 +10,7 @@ export default function SettingsDialog({ user, onClose, onUserUpdated, theme, on
   const [displayName, setDisplayName] = useState(user.displayName);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
   const picker = useRef(null);
 
   async function saveProfile(event) {
@@ -57,6 +59,7 @@ export default function SettingsDialog({ user, onClose, onUserUpdated, theme, on
   }
 
   return (
+    <>
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div className="dialog-heading">
@@ -65,8 +68,10 @@ export default function SettingsDialog({ user, onClose, onUserUpdated, theme, on
         </div>
         <form onSubmit={saveProfile}>
           <div className="profile-edit">
-            <Avatar user={user} size="xl" />
-            <div className="profile-edit-copy"><strong>Your profile</strong><span>Just the two of you</span></div>
+            <button type="button" className="profile-edit-avatar profile-avatar-button" aria-label="View your profile photo" onClick={() => setPhotoViewerOpen(true)}>
+              <Avatar user={user} size="xl" />
+            </button>
+            <div className="profile-edit-copy"><strong>Your profile</strong><span>Manage your profile photo</span></div>
             <button type="button" className="photo-button" onClick={() => picker.current?.click()} disabled={uploading} aria-label="Change profile photo">
               <ImagePlus size={17} />{uploading ? 'Uploading…' : 'Photo'}
             </button>
@@ -113,5 +118,7 @@ export default function SettingsDialog({ user, onClose, onUserUpdated, theme, on
         <p className="settings-footnote">TwoTalk is a private conversation, not end-to-end encrypted.</p>
       </section>
     </div>
+    {photoViewerOpen && <ProfilePhotoViewer user={user} onClose={() => setPhotoViewerOpen(false)} />}
+    </>
   );
 }

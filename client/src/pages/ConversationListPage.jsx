@@ -6,6 +6,7 @@ import Avatar from '../components/Avatar';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ContextMenu, { getMenuPosition } from '../components/ContextMenu';
 import NewChatDialog from '../components/NewChatDialog';
+import ProfilePhotoViewer from '../components/ProfilePhotoViewer';
 import { useAuth } from '../context/AuthContext';
 import { useAuthenticatedApp } from '../context/AuthenticatedAppContext';
 import { api } from '../services/api';
@@ -57,6 +58,7 @@ export default function ConversationListPage() {
     openSettings
   } = useAuthenticatedApp();
   const [newChatOpen, setNewChatOpen] = useState(false);
+  const [photoUser, setPhotoUser] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [actionMenu, setActionMenu] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
@@ -236,15 +238,22 @@ export default function ConversationListPage() {
                     onTouchCancel={cancelLongPress}
                     onClick={onConversationClick}
                   >
-                    <Link
-                      to={`/chat/${conversation._id}`}
-                      className="conversation-card-link"
-                      aria-label={`Open private chat with ${conversation.otherUser.displayName}`}
+                    <button
+                      type="button"
+                      className="conversation-card-photo profile-avatar-button"
+                      aria-label={`View ${conversation.otherUser.displayName}'s profile photo`}
+                      onClick={() => setPhotoUser(conversation.otherUser)}
                     >
                       <div className="conversation-card-avatar">
                         <Avatar user={conversation.otherUser} size="xl" />
                         <span className={`presence-dot ${conversation.otherUser.isOnline ? 'online' : ''}`} />
                       </div>
+                    </button>
+                    <Link
+                      to={`/chat/${conversation._id}`}
+                      className="conversation-card-link"
+                      aria-label={`Open private chat with ${conversation.otherUser.displayName}`}
+                    >
                       <div className="conversation-card-copy">
                         <div className="conversation-card-name-row">
                           <strong>{conversation.otherUser.displayName}</strong>
@@ -320,6 +329,7 @@ export default function ConversationListPage() {
           onSelect={(selectedUser) => startConversation(selectedUser._id)}
         />
       )}
+      {photoUser && <ProfilePhotoViewer user={photoUser} onClose={() => setPhotoUser(null)} />}
     </main>
   );
 }

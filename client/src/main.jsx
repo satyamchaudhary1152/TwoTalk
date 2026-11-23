@@ -35,7 +35,20 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        <Toaster position="top-center" toastOptions={{ duration: 3500 }} />
+        <Toaster
+          position="top-center"
+          toastOptions={{
+            duration: 3500,
+            style: {
+              background: 'var(--surface-raised)',
+              color: 'var(--text)',
+              border: '1px solid var(--line)',
+              borderRadius: '12px',
+              fontSize: '14px',
+              boxShadow: '0 10px 28px rgba(13, 10, 26, .16)'
+            }
+          }}
+        />
       </BrowserRouter>
     </AuthProvider>
   </React.StrictMode>

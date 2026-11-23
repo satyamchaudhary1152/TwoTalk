@@ -1,13 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, MessageCircle, MoreHorizontal, Phone,
+  ArrowDown, ArrowLeft, ArrowUp, Camera, Check, CheckCheck, MessageCircle, Mic, MoreHorizontal, Phone,
   PhoneCall, Plus, Send, Smile, Video, Wifi, WifiOff, X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ContextMenu, { getMenuPosition } from '../components/ContextMenu';
+import ProfilePhotoViewer from '../components/ProfilePhotoViewer';
 import { useAuth } from '../context/AuthContext';
 import { useAuthenticatedApp } from '../context/AuthenticatedAppContext';
 import { api } from '../services/api';
@@ -120,6 +121,7 @@ export default function ChatPage() {
   const [imagePreview, setImagePreview] = useState(null);
   const [imageViewer, setImageViewer] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(null);
+  const [photoUser, setPhotoUser] = useState(null);
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [reactionTarget, setReactionTarget] = useState(null);
   const [actionMenu, setActionMenu] = useState(null);
@@ -129,6 +131,7 @@ export default function ChatPage() {
   const scrollRef = useRef(null);
   const bottomRef = useRef(null);
   const fileRef = useRef(null);
+  const cameraRef = useRef(null);
   const textRef = useRef(null);
   const typingTimer = useRef(null);
   const previousScroll = useRef(null);
@@ -489,6 +492,10 @@ export default function ChatPage() {
     event.target.value = '';
   }
 
+  function explainVoiceMessages() {
+    toast('Voice messages are not supported yet.');
+  }
+
   const setReaction = useCallback(async (message, emoji) => {
     try {
       const { message: updated } = await api.post(`/messages/${message._id}/reactions`, { emoji });
@@ -607,6 +614,7 @@ export default function ChatPage() {
   }
 
   return (
+    <>
     <main className="chat-app">
       <div className="app-frame">
         <header className="chat-header">
@@ -615,7 +623,15 @@ export default function ChatPage() {
             <button type="button" className="chat-back-button icon-button" aria-label="Back to conversations" title="Back to conversations" onClick={() => navigate('/')}>
               <ArrowLeft size={18} />
             </button>
-            <div className="partner-avatar-wrap"><Avatar user={partner} size="md" /><span className={`presence-dot ${partner?.isOnline ? 'online' : ''}`} /></div>
+            <button
+              type="button"
+              className="partner-avatar-wrap profile-avatar-button"
+              aria-label={`View ${partner?.displayName ?? 'profile'} photo`}
+              onClick={() => setPhotoUser(partner)}
+            >
+              <Avatar user={partner} size="md" />
+              <span className={`presence-dot ${partner?.isOnline ? 'online' : ''}`} />
+            </button>
             <div className="partner-info">
               <strong>{partner?.displayName ?? 'Your person'}{conversation.unreadCount > 0 && <span className="unread-badge">{conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}</span>}</strong>
               <span className={partner?.isOnline ? 'online-label' : ''}>{partnerTyping ? <><i className="typing-dots"><b /><b /><b /></i> typing</> : partner?.isOnline ? 'Online now' : lastSeen}</span>
@@ -718,15 +734,13 @@ export default function ChatPage() {
         {showScrollDown && <button className="scroll-down-button" aria-label="Scroll to latest message" onClick={() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' })}><ArrowDown size={17} /></button>}
 
         <form className="composer-wrap" onSubmit={sendText}>
-          <div className="composer-toolbar">
-            <button type="button" className="composer-tool" aria-label="Attach image" onClick={() => fileRef.current?.click()}><Plus size={19} /></button>
-            <input ref={fileRef} hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={chooseFile} />
-            <button type="button" className={`composer-tool ${emojiOpen ? 'tool-active' : ''}`} aria-label="Open emoji picker" onClick={() => setEmojiOpen((value) => !value)}><Smile size={19} /></button>
-            <div className="composer-hint">{connected ? 'A note, a thought, a little something…' : 'Waiting for connection…'}</div>
-            <span className="composer-lock"><span /> JUST BETWEEN US</span>
-          </div>
           {emojiOpen && <div className="emoji-popover"><Suspense fallback={<div className="emoji-loading"><span className="spinner small" /> Loading emoji…</div>}><EmojiPicker className="twotalk-emoji-picker" emojiStyle="native" theme={theme === 'daylight' ? 'light' : 'dark'} onEmojiClick={(emoji) => { updateTyping(text + emoji.emoji); textRef.current?.focus(); }} width={310} height={350} searchDisabled={false} skinTonesDisabled /></Suspense></div>}
           <div className="composer-input-row">
+            <button type="button" className={`composer-tool ${emojiOpen ? 'tool-active' : ''}`} aria-label="Open emoji picker" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((value) => !value)}><Smile size={20} /></button>
+            <button type="button" className="composer-tool" aria-label="Attach image" title="Attach image" onClick={() => fileRef.current?.click()}><Plus size={21} /></button>
+            <button type="button" className="composer-tool" aria-label="Take a photo" title="Take a photo" onClick={() => cameraRef.current?.click()}><Camera size={19} /></button>
+            <input ref={fileRef} hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={chooseFile} />
+            <input ref={cameraRef} hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif" capture="environment" onChange={chooseFile} />
             <textarea
               ref={textRef}
               rows={1}
@@ -735,7 +749,7 @@ export default function ChatPage() {
               onChange={(event) => {
                 updateTyping(event.target.value);
                 event.target.style.height = 'auto';
-                event.target.style.height = `${Math.min(event.target.scrollHeight, 136)}px`;
+                event.target.style.height = `${Math.min(event.target.scrollHeight, 132)}px`;
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey) {
@@ -744,14 +758,15 @@ export default function ChatPage() {
                 }
                 if (event.key === 'Escape') setEmojiOpen(false);
               }}
-              placeholder="Write something lovely…"
+              placeholder="Message"
               maxLength={5000}
               disabled={!connected}
               aria-label="Message"
             />
-            <button type="submit" className="send-button" disabled={!text.trim() || !connected} aria-label="Send message"><Send size={17} /></button>
+            {text.trim()
+              ? <button type="submit" className="send-button" disabled={!connected} aria-label="Send message"><Send size={18} /></button>
+              : <button type="button" className="composer-tool composer-voice-button" aria-label="Voice messages are not supported yet" title="Voice messages are not supported yet" onClick={explainVoiceMessages}><Mic size={20} /></button>}
           </div>
-          <div className="composer-bottom"><span>ENTER TO SEND <i>·</i> SHIFT + ENTER FOR A NEW LINE</span><span>{text.length > 0 ? `${text.length} / 5000` : <><span className="composer-heart">♡</span> MADE FOR TWO</>}</span></div>
         </form>
 
         <footer className="app-footer"><span>YOUR CONVERSATION, YOURS ALONE</span><span>✦</span><span>TWOTALK</span></footer>
@@ -784,5 +799,7 @@ export default function ChatPage() {
       )}
       {uploadProgress !== null && imagePreview && <div className="upload-status"><span className="spinner small" /> Uploading your photo · {uploadProgress}%</div>}
     </main>
+    {photoUser && <ProfilePhotoViewer user={photoUser} onClose={() => setPhotoUser(null)} />}
+    </>
   );
 }

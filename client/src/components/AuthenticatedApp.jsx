@@ -366,6 +366,31 @@ export default function AuthenticatedApp() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor ?? '#101118');
   }, [theme]);
 
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const updateViewport = () => {
+      document.documentElement.style.setProperty(
+        '--visual-viewport-height',
+        `${Math.round(viewport?.height ?? window.innerHeight)}px`
+      );
+      document.documentElement.style.setProperty(
+        '--visual-viewport-top',
+        `${Math.round(viewport?.offsetTop ?? 0)}px`
+      );
+    };
+    updateViewport();
+    viewport?.addEventListener('resize', updateViewport);
+    viewport?.addEventListener('scroll', updateViewport);
+    window.addEventListener('resize', updateViewport);
+    return () => {
+      viewport?.removeEventListener('resize', updateViewport);
+      viewport?.removeEventListener('scroll', updateViewport);
+      window.removeEventListener('resize', updateViewport);
+      document.documentElement.style.removeProperty('--visual-viewport-height');
+      document.documentElement.style.removeProperty('--visual-viewport-top');
+    };
+  }, []);
+
   const unreadCount = conversations.reduce((total, item) => total + item.unreadCount, 0);
   useEffect(() => {
     document.title = unreadCount ? `(${unreadCount}) TwoTalk` : 'TwoTalk';
