@@ -7,6 +7,7 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   MONGODB_URI: z.string().min(1),
+  MONGODB_DNS_SERVERS: z.string().optional(),
   JWT_SECRET: z.string().min(32),
   CLIENT_URL: z.string().url(),
   CLIENT_URLS: z.string().optional(),

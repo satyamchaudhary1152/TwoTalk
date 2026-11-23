@@ -136,6 +136,18 @@ button:disabled { cursor: not-allowed; }
 .login-form .password-field { position: relative; }
 .password-field input { padding-right: 45px; }
 .password-field button { position: absolute; top: 0; right: 7px; width: 37px; height: 47px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.login-form .field-error { display: block; margin: -17px 0 16px; color: #e7839a; font-size: 10px; line-height: 1.5; }
+.form-alert { margin: 0 0 12px; color: #e7839a; font-size: 11px; line-height: 1.5; }
+.auth-switch { margin-top: 20px; color: var(--muted); font-size: 11px; text-align: center; }
+.auth-switch a { color: var(--accent-bright); font-weight: 600; text-decoration: none; }
+.auth-switch a:hover { text-decoration: underline; }
+.phone-privacy-note { margin: -8px 0 16px; color: var(--muted-soft); font-size: 9px; line-height: 1.5; }
+.register-form-panel { padding-top: 36px; padding-bottom: 36px; }
+.register-form-panel .form-heading { margin-bottom: 22px; }
+.register-form-panel .login-form input { margin-bottom: 18px; }
+.register-form-panel .login-form .field-error { margin-top: -13px; }
+.register-form-panel .password-field button { height: 47px; }
+.register-form-panel .login-button { margin-top: 0; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; border: 0; border-radius: 10px; background: linear-gradient(135deg, var(--bubble-own-end), var(--bubble-own)); color: white; font-weight: 600; cursor: pointer; transition: transform .18s, filter .18s, box-shadow .18s; }
 .button:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); box-shadow: 0 7px 22px var(--accent-soft); }
 .button:disabled { opacity: .48; }
@@ -477,6 +489,13 @@ button:disabled { cursor: not-allowed; }
   .password-field button { height: 50px; }
   .login-button { height: 50px; margin-top: 12px; }
   .login-bottom { margin-top: 44px; }
+  .register-form-panel { justify-content: flex-start; padding-top: 27px; padding-bottom: 70px; }
+  .register-form-panel .mobile-brand { padding-bottom: 26px; }
+  .register-form-panel .form-heading { margin-bottom: 22px; }
+  .register-form-panel .login-form input { height: 46px; margin-bottom: 15px; }
+  .register-form-panel .password-field button { height: 46px; }
+  .register-form-panel .login-button { height: 48px; margin-top: 5px; }
+  .register-form-panel .auth-switch { margin-top: 18px; }
   .login-copyright { position: absolute; bottom: 15px; margin: 0; }
 
   .chat-app { display: block; height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; padding: 0; }

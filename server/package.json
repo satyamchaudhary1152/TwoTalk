@@ -7,6 +7,8 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "seed": "node src/scripts/seed.js",
+    "audit:auth-indexes": "node src/scripts/auditAuthIndexes.js",
+    "migrate:auth-indexes": "node src/scripts/migrateAuthIndexes.js",
     "test": "node --test"
   },
   "dependencies": {

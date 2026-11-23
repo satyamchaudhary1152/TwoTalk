@@ -8,6 +8,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import AuthenticatedApp from './components/AuthenticatedApp';
 import ConversationListPage from './pages/ConversationListPage';
 import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
 import ChatPage from './pages/ChatPage';
 import { getSavedTheme, THEMES } from './utils/themes';
 import './styles.css';
@@ -27,6 +28,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
           <Route path="/" element={<ProtectedRoute><AuthenticatedApp /></ProtectedRoute>}>
             <Route index element={<ConversationListPage />} />
             <Route path="chat/:conversationId" element={<ChatPage />} />

@@ -1,33 +1,87 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { z } from 'zod';
 import { User } from '../models/User.js';
 import { env } from '../config/env.js';
 import { authenticate } from '../middleware/auth.js';
 import { clearAuthCookie, setAuthCookie } from '../utils/cookies.js';
+import { loginSchema, registrationSchema } from '../utils/authSchemas.js';
+import { normalizePhoneNumber } from '../utils/identity.js';
+import { registrationIndexesReady } from '../services/authIndexes.js';
 
 const router = Router();
-const loginSchema = z.object({
-  username: z.string().trim().min(1).max(254),
-  password: z.string().min(1).max(200)
+
+function validationResponse(error) {
+  return {
+    error: 'Please check the highlighted fields.',
+    details: error.issues.map((issue) => ({
+      field: issue.path.join('.'),
+      message: issue.message
+    }))
+  };
+}
+
+router.post('/register', async (req, res, next) => {
+  try {
+    const input = registrationSchema.parse(req.body);
+    if (!await registrationIndexesReady()) {
+      return res.status(503).json({
+        error: 'Registration is temporarily unavailable while account protections are being prepared.'
+      });
+    }
+
+    const existing = await User.findOne({
+      $or: [{ username: input.username }, { phoneNumber: input.phoneNumber }]
+    });
+    if (existing) {
+      return res.status(409).json({ error: 'That username or phone number is already in use.' });
+    }
+
+    const passwordHash = await bcrypt.hash(input.password, 12);
+    const user = await User.create({
+      username: input.username,
+      phoneNumber: input.phoneNumber,
+      phoneVerified: false,
+      passwordHash,
+      displayName: input.username
+    });
+    const token = jwt.sign({ sub: String(user._id) }, env.JWT_SECRET, { expiresIn: '7d' });
+    setAuthCookie(res, token);
+    return res.status(201).json({ user: user.toJSON() });
+  } catch (error) {
+    if (error?.name === 'ZodError') return res.status(400).json(validationResponse(error));
+    if (error?.code === 11000) {
+      return res.status(409).json({ error: 'That username or phone number is already in use.' });
+    }
+    return next(error);
+  }
 });
 
 router.post('/login', async (req, res, next) => {
   try {
     const input = loginSchema.parse(req.body);
-    const login = input.username.toLowerCase();
-    const account = env.allowedAccounts.find((item) => item.username === login || item.email === login);
-    const user = account
-      ? await User.findOne({ username: account.username }).select('+passwordHash')
-      : null;
+    const identifier = (input.identifier ?? input.username).trim();
+    const normalizedIdentifier = identifier.toLowerCase();
+    const lookup = [
+      { username: normalizedIdentifier },
+      { email: normalizedIdentifier }
+    ];
+    try {
+      lookup.push({ phoneNumber: normalizePhoneNumber(identifier) });
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      // A non-phone identifier can still be a username or a legacy email address.
+    }
+
+    const user = await User.findOne({ $or: lookup }).select('+passwordHash');
     const valid = user ? await bcrypt.compare(input.password, user.passwordHash) : false;
-    if (!user || !valid) return res.status(401).json({ error: 'Incorrect username or password.' });
+    if (!user || !valid) return res.status(401).json({ error: 'Invalid username/phone number or password.' });
 
     const token = jwt.sign({ sub: String(user._id) }, env.JWT_SECRET, { expiresIn: '7d' });
     setAuthCookie(res, token);
     res.json({ user: user.toJSON() });
   } catch (error) {
+    if (error?.name === 'ZodError') return res.status(400).json(validationResponse(error));
     next(error);
   }
 });

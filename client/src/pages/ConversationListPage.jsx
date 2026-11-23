@@ -51,6 +51,7 @@ export default function ConversationListPage() {
     conversation,
     conversationLoading,
     conversationError,
+    accountMessagingUnavailable,
     refreshConversation,
     openSettings
   } = useAuthenticatedApp();
@@ -212,9 +213,11 @@ export default function ConversationListPage() {
           ) : conversationError && !conversation ? (
             <div className="conversation-list-state conversation-list-error" role="alert">
               <p>{conversationError}</p>
-              <button type="button" className="button conversation-retry" onClick={retryLoading} disabled={refreshing}>
-                <RefreshCw size={15} />{refreshing ? 'Trying again…' : 'Try again'}
-              </button>
+              {!accountMessagingUnavailable && (
+                <button type="button" className="button conversation-retry" onClick={retryLoading} disabled={refreshing}>
+                  <RefreshCw size={15} />{refreshing ? 'Trying again…' : 'Try again'}
+                </button>
+              )}
             </div>
           ) : conversation?.otherUser && !conversation.historyHidden ? (
             <article

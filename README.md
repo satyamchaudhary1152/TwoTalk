@@ -1,10 +1,12 @@
 # TwoTalk
 
-TwoTalk is a private real-time messaging application for exactly two preconfigured accounts. It uses React/Vite, Express, MongoDB, Socket.IO, JWT cookies, Cloudinary, and a static-asset-only PWA service worker.
+TwoTalk is a private real-time messaging application. Its current messaging and calling experience remains limited to the two configured legacy accounts; account registration and authentication now support additional users ahead of the multi-user messaging phase. It uses React/Vite, Express, MongoDB, Socket.IO, JWT cookies, Cloudinary, and a static-asset-only PWA service worker.
 
 ## What is implemented
 
-- No registration endpoint: login is restricted to the two identities configured on the server and created by the seed command.
+- Users can register with a username, country-coded phone number, and password. Phone numbers are normalized and private; new registrations do not verify phone ownership.
+- Login accepts a username or phone number and password. Legacy email login remains supported.
+- Legacy messaging sockets and conversations remain limited to the two configured accounts until the multi-user messaging phase.
 - Password hashing, HTTP-only JWT cookie, authenticated REST requests and sockets, CORS allowlisting, Helmet, and rate limits for login and upload.
 - Persisted text and image messages, chronological history with cursor pagination, idempotency IDs, delivery/read state, typing state, online presence, and per-message reactions.
 - Per-user message hiding, per-user conversation-history clearing, Delete for Both, and clear-all-for-me use persistent visibility markers; cleared history stays hidden while later messages can start a fresh visible history. Cloudinary assets are retained rather than deleted during message removal.
@@ -20,7 +22,7 @@ TwoTalk is **not end-to-end encrypted**. Browser notifications require the appli
 
 Requirements: Node.js 20+ and a MongoDB database (local or Atlas). Cloudinary credentials are needed for image uploads.
 
-1. Copy `server/.env.example` to `server/.env` and set the MongoDB URI, a random JWT secret of at least 32 characters, the two distinct account names/emails/passwords, and Cloudinary credentials. Use unique passwords of at least 12 characters. Do not commit either `.env` file.
+1. Copy `server/.env.example` to `server/.env` and set the MongoDB URI, a random JWT secret of at least 32 characters, the two distinct legacy account names/emails/passwords, and Cloudinary credentials. These account values remain required for the legacy seed and messaging setup. Use unique passwords of at least 12 characters. Do not commit either `.env` file.
 2. Copy `client/.env.example` to `client/.env`. The empty API/socket URLs use the Vite development proxy. Set `VITE_MAX_IMAGE_SIZE_MB` to match the server's `MAX_IMAGE_SIZE_MB` if you change the default.
 3. From the repository root:
 
@@ -33,7 +35,51 @@ Requirements: Node.js 20+ and a MongoDB database (local or Atlas). Cloudinary cr
 4. Open the Vite URL printed in the terminal (normally `http://localhost:5173`). Sign in with one of the two seeded accounts. Open a second browser/profile to test the other account.
 5. To try calls, keep both authenticated accounts connected in separate browsers/devices and allow microphone/camera access. `localhost` is a secure context for local media APIs. STUN may connect directly, but a TURN service is needed for reliable calls across restrictive networks.
 
-`npm run seed` creates/updates only the two configured accounts and hashes their passwords with bcrypt. There is intentionally no public signup flow.
+`MONGODB_DNS_SERVERS` is an optional comma-separated list of DNS server IP addresses. When unset, local non-production mode retains the existing public DNS override; production mode uses the operating system resolver. Set this only for a local process that needs an explicit resolver while running with `NODE_ENV=production`. Render does not set this option, so its resolver behavior remains unchanged.
+
+`npm run seed` creates only missing legacy accounts and hashes their passwords with bcrypt. It skips existing usernames and never resets their passwords or rewrites their account records. Do not use it as a password-reset or account-update command.
+
+### Registration indexes
+
+Registration requires unique username, phone number, and partial unique email indexes. Automatic Mongoose index creation is disabled for the `User` model so deploying the updated schema cannot silently change existing user indexes. Before enabling registration against an existing database, run the **read-only** audit:
+
+```sh
+npm run audit:auth-indexes --workspace server
+```
+
+The report lists index definitions and duplicate counts without printing usernames, emails, or phone numbers. Review and resolve any reported collisions, inspect the existing `users` indexes, and have a database administrator plan the index update. The existing full unique email index must be replaced with a unique partial email index so multiple new users may omit email; a unique partial phone index must also be created. Preserve every user document. Until all required indexes exist, registration returns HTTP 503; existing account login is unaffected. No audit or index change is performed automatically at startup.
+
+The controlled auth index migration is prepared separately and defaults to **dry-run**:
+
+```sh
+npm run migrate:auth-indexes --workspace server
+```
+
+It preserves the exact `username_1` unique index, replaces the exact legacy `email_1` unique index with `email_present_unique` (`{ email: 1 }`, unique, partial filter `{ email: { $type: "string" } }`), and creates `phone_number_unique` (`{ phoneNumber: 1 }`, unique, partial filter `{ phoneNumber: { $type: "string" } }`). It stops on unexpected index definitions, duplicate/canonicalization conflicts, string-containing email arrays matched by the partial filter, or a changed preflight. It reports only sanitized email field-type counts and does not modify user documents.
+
+Execution requires explicit confirmation, and production additionally requires a production confirmation flag. After reviewing the dry-run output and arranging a maintenance window for any external user/email writers, the later commands are:
+
+```sh
+npm run migrate:auth-indexes --workspace server -- --apply --confirm-index-migration
+npm run migrate:auth-indexes --workspace server -- --apply --confirm-index-migration --confirm-production
+```
+
+Use the first only in a reviewed non-production environment and the second only for an explicitly approved production run with `NODE_ENV=production`. The email replacement requires dropping the old email index before creating the partial one; during that brief interval the application’s registration index gate remains closed. If target index creation fails, the script attempts to restore the prior full unique email index and reports whether restoration succeeded. A phone index created before a later email failure is left in place; rerunning the ordinary dry run is safe.
+
+If interrupted after the old email index was dropped but before the replacement was created, first inspect with:
+
+```sh
+npm run migrate:auth-indexes --workspace server -- --resume-interrupted
+```
+
+Recovery requires the exact username and phone indexes, and the email index must be missing or already at its exact target definition. It reruns the duplicate/type preflight and only creates the missing partial email index; an already-present target is verified without changes. Unexpected definitions, unsafe email values, or any other index state stop recovery. Apply recovery only after reviewing its output and explicitly approving it:
+
+```sh
+npm run migrate:auth-indexes --workspace server -- --resume-interrupted --apply --confirm-index-migration
+npm run migrate:auth-indexes --workspace server -- --resume-interrupted --apply --confirm-index-migration --confirm-production
+```
+
+Use the first only in a reviewed non-production environment and the second only for an explicitly approved production run with `NODE_ENV=production`. Recovery never modifies user documents, and registration remains unavailable until all required indexes exist. After a successful migration, reverting to the old full email index may be impossible once accounts without email exist, so rollback requires a fresh review and must not be attempted blindly.
 
 ## Environment
 
@@ -81,7 +127,7 @@ Add these values to the Render backend environment, not the static-site environm
 1. Create both services from `render.yaml`, or create them manually from the repository root.
 2. Backend Web Service: build `npm install`, start `npm start`; set `NODE_ENV=production`, `MONGODB_URI`, a generated `JWT_SECRET`, both users' username/email/display name/password values, `CLIENT_URL` to the exact static-site URL, and the Cloudinary credentials. Render supplies `PORT`.
 3. Static Site: build `npm install && npm run build --workspace client`; publish directory `client/dist`. Set `VITE_API_URL` and `VITE_SOCKET_URL` to the backend's HTTPS origin and redeploy after changing them.
-4. Use the backend's Render Shell to run `npm run seed --workspace server` once the backend environment and database are configured.
+4. On a brand-new database only, use the backend's Render Shell to run `npm run seed --workspace server` for the two legacy accounts. The seed skips existing users and does not reset passwords.
 5. Confirm `https://<backend-host>/api/health`, then sign in as both seeded accounts from separate browser profiles. Verify a text message, image upload, refresh persistence, and PWA installation on Android Chrome.
 6. Configure TURN as described above, then test audio/video calls from two separate authenticated browsers/devices, including accept, decline, mute, camera-off, and network changes. A successful production build does not verify real-world media connectivity.
 

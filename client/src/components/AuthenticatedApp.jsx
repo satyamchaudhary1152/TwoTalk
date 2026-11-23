@@ -24,6 +24,7 @@ export default function AuthenticatedApp() {
   const [conversation, setConversation] = useState(null);
   const [conversationLoading, setConversationLoading] = useState(true);
   const [conversationError, setConversationError] = useState('');
+  const [accountMessagingUnavailable, setAccountMessagingUnavailable] = useState(false);
   const [socket, setSocket] = useState(null);
   const [connected, setConnected] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -45,6 +46,7 @@ export default function AuthenticatedApp() {
   const refreshConversation = useCallback(async () => {
     setConversationLoading(true);
     setConversationError('');
+    setAccountMessagingUnavailable(false);
     try {
       const { conversations = [] } = await api.get('/conversations');
       const refreshed = conversations[0] ?? null;
@@ -73,7 +75,11 @@ export default function AuthenticatedApp() {
       setConversation(current);
       return current;
     } catch (error) {
-      setConversationError(error.message);
+      const isNewAccount = error.status === 404 && error.message === 'Conversation not found.';
+      setAccountMessagingUnavailable(isNewAccount);
+      setConversationError(isNewAccount
+        ? 'Your account is ready. Private messaging for newly registered accounts will be enabled in a later phase.'
+        : error.message);
       throw error;
     } finally {
       setConversationLoading(false);
@@ -83,7 +89,9 @@ export default function AuthenticatedApp() {
   useEffect(() => {
     let active = true;
     refreshConversation().catch((error) => {
-      if (active) toast.error(error.message);
+      if (active && !(error.status === 404 && error.message === 'Conversation not found.')) {
+        toast.error(error.message);
+      }
     });
     return () => { active = false; };
   }, [refreshConversation, user._id]);
@@ -370,6 +378,7 @@ export default function AuthenticatedApp() {
     conversation,
     conversationLoading,
     conversationError,
+    accountMessagingUnavailable,
     refreshConversation,
     updateLatestMessage,
     markConversationRead,
@@ -384,6 +393,7 @@ export default function AuthenticatedApp() {
     conversation,
     conversationLoading,
     conversationError,
+    accountMessagingUnavailable,
     refreshConversation,
     updateLatestMessage,
     markConversationRead,

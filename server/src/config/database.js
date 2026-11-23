@@ -2,14 +2,13 @@
 import mongoose from 'mongoose';
 import { setServers } from 'node:dns';
 import { env } from './env.js';
+import { selectMongoDnsServers } from '../utils/mongodbDns.js';
 
 export async function connectDatabase() {
   mongoose.set('strictQuery', true);
 
-  // Fix MongoDB SRV DNS resolution in local development
-  if (process.env.NODE_ENV !== 'production') {
-    setServers(['8.8.8.8', '8.8.4.4']);
-  }
+  const dnsServers = selectMongoDnsServers(env.NODE_ENV, env.MONGODB_DNS_SERVERS);
+  if (dnsServers) setServers(dnsServers);
 
   await mongoose.connect(env.MONGODB_URI);
 

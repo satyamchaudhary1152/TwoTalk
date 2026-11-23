@@ -27,8 +27,13 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('twotalk:unauthorized', handleUnauthorized);
   }, []);
 
-  const login = useCallback(async (username, password) => {
-    const result = await api.post('/auth/login', { username, password });
+  const login = useCallback(async (identifier, password) => {
+    const result = await api.post('/auth/login', { identifier, password });
+    setUser(result.user);
+  }, []);
+
+  const register = useCallback(async (registration) => {
+    const result = await api.post('/auth/register', registration);
     setUser(result.user);
   }, []);
 
@@ -37,7 +42,9 @@ export function AuthProvider({ children }) {
     finally { setUser(null); }
   }, []);
 
-  const value = useMemo(() => ({ user, setUser, loading, login, logout }), [user, loading, login, logout]);
+  const value = useMemo(() => ({
+    user, setUser, loading, login, register, logout
+  }), [user, loading, login, register, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

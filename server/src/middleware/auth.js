@@ -12,7 +12,7 @@ export async function authenticate(req, res, next) {
     if (!token) return res.status(401).json({ error: 'Authentication required.' });
     const payload = jwt.verify(token, env.JWT_SECRET);
     const user = await User.findById(payload.sub);
-    if (!user || !isAllowedAccount(user)) return res.status(401).json({ error: 'Session is no longer valid.' });
+    if (!user) return res.status(401).json({ error: 'Session is no longer valid.' });
     req.user = user;
     next();
   } catch (error) {
