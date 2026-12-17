@@ -1,0 +1,14 @@
+﻿[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.satyamchaudhary.twotalk",
+      "sha256_cert_fingerprints": [
+        "42:71:BA:24:C3:CB:62:4E:1F:06:7C:C2:4B:56:6D:EF:65:6F:32:CF:45:8C:5F:78:66:48:53:2D:F9:1E:94:B3"
+      ]
+    }
+  }
+]
