@@ -12,8 +12,8 @@ export default defineConfig({
         name: 'TwoTalk',
         short_name: 'TwoTalk',
         description: 'A private space for your conversations.',
-        theme_color: '#11131b',
-        background_color: '#11131b',
+        theme_color: '#ffffff',
+        background_color: '#edf2ef',
         display: 'standalone',
         orientation: 'portrait',
         icons: [

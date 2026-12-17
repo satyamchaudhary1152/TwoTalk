@@ -615,8 +615,8 @@ export default function ChatPage() {
 
   return (
     <>
-    <main className="chat-app">
-      <div className="app-frame">
+    <main className="workspace-chat">
+      <div className="app-frame chat-frame">
         <header className="chat-header">
           <div className="header-brand"><span className="brand-mark"><MessageCircle size={17} fill="currentColor" /></span><span>twotalk<span className="brand-dot">.</span></span></div>
           <div className="partner-heading">

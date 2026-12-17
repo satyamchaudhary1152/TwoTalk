@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import toast from 'react-hot-toast';
 import CallOverlay from './CallOverlay';
+import ConversationSidebar from './ConversationSidebar';
 import InstallPrompt from './InstallPrompt';
 import NotificationOnboarding from './NotificationOnboarding';
 import SettingsDialog from './SettingsDialog';
@@ -478,7 +479,12 @@ export default function AuthenticatedApp() {
 
   return (
     <AuthenticatedAppContext.Provider value={contextValue}>
-      <Outlet context={contextValue} />
+      <div className={`authenticated-layout ${activeConversationId ? 'has-active-chat' : ''}`}>
+        <ConversationSidebar />
+        <main className="workspace-main">
+          <Outlet context={contextValue} />
+        </main>
+      </div>
       <InstallPrompt />
       <NotificationOnboarding userId={String(user._id)} />
       {callControls.call && <CallOverlay
