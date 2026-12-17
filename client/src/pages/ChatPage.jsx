@@ -406,6 +406,7 @@ export default function ChatPage() {
     };
     setMessages((list) => sortAndMerge(list, [optimistic]));
     setText('');
+    textRef.current?.focus({ preventScroll: true });
     if (textRef.current) textRef.current.style.height = 'auto';
     setEmojiOpen(false);
     socket.emit('typing_stop');

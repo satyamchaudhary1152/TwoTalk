@@ -1299,8 +1299,9 @@ body { font-size: var(--type-body); }
   gap: 0;
 }
 
-.chat-frame .composer-input-row-has-draft textarea {
+.chat-frame .composer-input-row.composer-input-row-has-draft textarea {
   margin-right: 4px;
+  padding-left: 12px;
 }
 
 .chat-frame .composer-tool {
@@ -1327,6 +1328,7 @@ body { font-size: var(--type-body); }
   max-height: 132px;
   padding: 10px 7px;
   font-size: 15px;
+  transition: padding-left .2s ease;
 }
 
 .chat-frame .send-button,
