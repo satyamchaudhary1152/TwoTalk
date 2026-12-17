@@ -127,6 +127,7 @@ export default function ChatPage() {
   const [actionMenu, setActionMenu] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const hasDraft = text.length > 0;
   const messagesRef = useRef([]);
   const scrollRef = useRef(null);
   const bottomRef = useRef(null);
@@ -735,10 +736,10 @@ export default function ChatPage() {
 
         <form className="composer-wrap" onSubmit={sendText}>
           {emojiOpen && <div className="emoji-popover"><Suspense fallback={<div className="emoji-loading"><span className="spinner small" /> Loading emoji…</div>}><EmojiPicker className="twotalk-emoji-picker" emojiStyle="native" theme={theme === 'daylight' ? 'light' : 'dark'} onEmojiClick={(emoji) => { updateTyping(text + emoji.emoji); textRef.current?.focus(); }} width={310} height={350} searchDisabled={false} skinTonesDisabled /></Suspense></div>}
-          <div className="composer-input-row">
-            <button type="button" className={`composer-tool ${emojiOpen ? 'tool-active' : ''}`} aria-label="Open emoji picker" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((value) => !value)}><Smile size={20} /></button>
-            <button type="button" className="composer-tool" aria-label="Attach image" title="Attach image" onClick={() => fileRef.current?.click()}><Plus size={21} /></button>
-            <button type="button" className="composer-tool" aria-label="Take a photo" title="Take a photo" onClick={() => cameraRef.current?.click()}><Camera size={19} /></button>
+          <div className={`composer-input-row ${hasDraft ? 'composer-input-row-has-draft' : ''}`}>
+            <button type="button" className={`composer-tool ${emojiOpen ? 'tool-active' : ''}`} aria-label="Open emoji picker" aria-expanded={emojiOpen} aria-hidden={hasDraft || undefined} tabIndex={hasDraft ? -1 : undefined} onClick={() => setEmojiOpen((value) => !value)}><Smile size={20} /></button>
+            <button type="button" className="composer-tool" aria-label="Attach image" title="Attach image" aria-hidden={hasDraft || undefined} tabIndex={hasDraft ? -1 : undefined} onClick={() => fileRef.current?.click()}><Plus size={21} /></button>
+            <button type="button" className="composer-tool" aria-label="Take a photo" title="Take a photo" aria-hidden={hasDraft || undefined} tabIndex={hasDraft ? -1 : undefined} onClick={() => cameraRef.current?.click()}><Camera size={19} /></button>
             <input ref={fileRef} hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={chooseFile} />
             <input ref={cameraRef} hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif" capture="environment" onChange={chooseFile} />
             <textarea

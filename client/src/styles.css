@@ -1292,6 +1292,15 @@ body { font-size: var(--type-body); }
   align-items: flex-end;
   gap: 4px;
   margin: 0;
+  transition: gap .2s ease;
+}
+
+.chat-frame .composer-input-row-has-draft {
+  gap: 0;
+}
+
+.chat-frame .composer-input-row-has-draft textarea {
+  margin-right: 4px;
 }
 
 .chat-frame .composer-tool {
@@ -1300,6 +1309,16 @@ body { font-size: var(--type-body); }
   flex: 0 0 42px;
   border-radius: 50%;
   color: var(--muted);
+  overflow: hidden;
+  transition: width .2s ease, flex-basis .2s ease, opacity .16s ease, transform .2s ease, background .18s, color .18s;
+}
+
+.chat-frame .composer-input-row-has-draft .composer-tool:not(.composer-voice-button) {
+  width: 0;
+  flex-basis: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(.75);
 }
 
 .chat-frame .composer-input-row textarea {
