@@ -45,7 +45,7 @@ router.post('/register', async (req, res, next) => {
       passwordHash,
       displayName: input.username
     });
-    const token = jwt.sign({ sub: String(user._id) }, env.JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ sub: String(user._id) }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '7d' });
     setAuthCookie(res, token);
     return res.status(201).json({ user: user.toJSON() });
   } catch (error) {
@@ -77,7 +77,7 @@ router.post('/login', async (req, res, next) => {
     const valid = user ? await bcrypt.compare(input.password, user.passwordHash) : false;
     if (!user || !valid) return res.status(401).json({ error: 'Invalid username/phone number or password.' });
 
-    const token = jwt.sign({ sub: String(user._id) }, env.JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ sub: String(user._id) }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '7d' });
     setAuthCookie(res, token);
     res.json({ user: user.toJSON() });
   } catch (error) {

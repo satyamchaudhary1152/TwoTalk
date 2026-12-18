@@ -12,6 +12,7 @@ import uploadRoutes from './routes/uploads.js';
 import callRoutes from './routes/calls.js';
 import pushRoutes from './routes/push.js';
 import { errorHandler, notFound } from './middleware/errors.js';
+import { isTrustedOrigin, isUnsafeMethod } from './utils/origins.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -26,8 +27,11 @@ app.use(cors({
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   const origin = req.get('Origin');
-  if (origin && !env.clientOrigins.includes(origin)) {
+  if (origin && !isTrustedOrigin(origin)) {
     return res.status(403).json({ error: 'Origin is not allowed.' });
+  }
+  if (isUnsafeMethod(req.method) && !isTrustedOrigin(origin)) {
+    return res.status(403).json({ error: 'A trusted Origin header is required.' });
   }
   next();
 });

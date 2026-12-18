@@ -43,8 +43,13 @@ function otherParticipant(conversation, userId) {
 
 function callFor(callId, userId) {
   const call = [...activeCalls.values()].find((candidate) => candidate.callId === callId);
-  if (!call || (String(call.callerId) !== userId && String(call.calleeId) !== userId)) return null;
+  if (!call || !isCallParticipant(call, userId)) return null;
   return call;
+}
+
+export function isCallParticipant(call, userId) {
+  return Boolean(call)
+    && (String(call.callerId) === String(userId) || String(call.calleeId) === String(userId));
 }
 
 function userHasActiveCall(userId) {

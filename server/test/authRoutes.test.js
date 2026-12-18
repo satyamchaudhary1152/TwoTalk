@@ -61,7 +61,7 @@ test('registration, login compatibility, generic errors, and rate limits', { tim
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const post = (path, body) => fetch(`${baseUrl}/api/auth/${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:5173' },
     body: JSON.stringify(body)
   });
 

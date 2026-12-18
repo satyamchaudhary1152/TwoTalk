@@ -284,7 +284,7 @@ test('subscription endpoints are authenticated, private, and scoped to one devic
     const listener = app.listen(0, () => resolve(listener));
   });
   const baseUrl = `http://127.0.0.1:${server.address().port}/api/push`;
-  const headers = { Cookie: `twotalk_token=${token}`, 'Content-Type': 'application/json' };
+  const headers = { Cookie: `twotalk_token=${token}`, 'Content-Type': 'application/json', Origin: 'http://localhost:5173' };
   const request = (path, options = {}) => fetch(`${baseUrl}${path}`, { ...options, headers: { ...headers, ...options.headers } });
   const firstDevice = '55555555-5555-4555-8555-555555555555';
   const secondDevice = '66666666-6666-4666-8666-666666666666';

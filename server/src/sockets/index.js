@@ -9,6 +9,7 @@ import { assertConversationAccess } from '../services/conversation.js';
 import { createMessage, serializeMessage } from '../services/messages.js';
 import { isMessageVisibleToUser, visibleMessagesFilter } from '../services/messageVisibility.js';
 import { socketUserIsAllowed } from '../middleware/auth.js';
+import { isTrustedOrigin } from '../utils/origins.js';
 import { registerCallHandlers, terminateCallForUser } from './calls.js';
 import {
   registerActiveDeviceSocket,
@@ -30,16 +31,25 @@ const activeStateSchema = z.object({
   visible: z.boolean()
 }).strict();
 const deviceIdSchema = z.string().uuid();
-const sendSchema = z.object({
+export const sendSchema = z.object({
   conversationId: z.string().regex(objectIdPattern),
   type: z.literal('text').default('text'),
   text: z.string().trim().min(1).max(5000),
   clientMessageId: z.string().min(1).max(100)
 }).strict();
 
-function readCookie(header, name) {
+export function readCookie(header, name) {
   const match = header?.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
   return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+}
+
+export function verifySocketJwt(token) {
+  if (!token) throw new Error('Authentication required.');
+  const payload = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
+  if (typeof payload.sub !== 'string' || !/^[a-f\d]{24}$/i.test(payload.sub)) {
+    throw new Error('Unauthorized connection.');
+  }
+  return payload;
 }
 
 export function emitToConversation(conversation, event, payload, exceptUserId = null) {
@@ -112,14 +122,22 @@ async function joinConversation(socket, user, conversationId) {
 export function initializeSockets(httpServer) {
   io = new Server(httpServer, {
     cors: { origin: env.clientOrigins, credentials: true },
-    transports: ['websocket', 'polling']
+    transports: ['websocket', 'polling'],
+    allowRequest(req, callback) {
+      const origin = req.headers.origin;
+      if (!isTrustedOrigin(origin)) {
+        callback('Trusted Origin header required.', false);
+        return;
+      }
+      callback(null, true);
+    }
   });
 
   io.use(async (socket, next) => {
     try {
       const token = readCookie(socket.handshake.headers.cookie, 'twotalk_token');
       if (!token) return next(new Error('Authentication required.'));
-      const payload = jwt.verify(token, env.JWT_SECRET);
+      const payload = verifySocketJwt(token);
       const user = await User.findById(payload.sub);
       if (!socketUserIsAllowed(user)) return next(new Error('Unauthorized account.'));
       socket.data.user = user;
