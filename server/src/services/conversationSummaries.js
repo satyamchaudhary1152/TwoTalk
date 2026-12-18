@@ -3,35 +3,35 @@ import { Message } from '../models/Message.js';
 import { User } from '../models/User.js';
 import { serializeMessageWithReply } from './messages.js';
 import { getMessageHistoryCutoff, getUserHistoryCutoff, visibleMessagesFilter } from './messageVisibility.js';
+import { getEffectivePreferences, serializeUserForViewer } from './privacy.js';
 
 export async function serializeConversationSummary(conversation, userId) {
   const otherUserId = conversation.participants.find((participant) => String(participant) !== String(userId));
   if (!otherUserId) return null;
 
   const visibleFilter = visibleMessagesFilter(conversation, userId);
-  const [account, lastMessage, unreadCount] = await Promise.all([
+  const [account, lastMessage, unreadCount, preferences] = await Promise.all([
     User.findById(otherUserId).select('_id username displayName profilePicture isOnline lastSeen'),
     Message.findOne(visibleFilter).sort({ createdAt: -1, _id: -1 }),
     Message.countDocuments({
       ...visibleFilter,
       senderId: { $ne: userId },
       status: { $ne: 'read' }
-    })
+    }),
+    getEffectivePreferences(otherUserId)
   ]);
   if (!account) return null;
 
   const personalCutoff = getUserHistoryCutoff(conversation, userId);
   return {
     _id: String(conversation._id),
-    otherUser: {
-      _id: String(account._id),
-      username: account.username,
-      displayName: account.displayName,
-      profilePicture: account.profilePicture,
-      isOnline: account.isOnline,
-      lastSeen: account.lastSeen
-    },
-    lastMessage: lastMessage ? await serializeMessageWithReply(lastMessage, userId, conversation) : null,
+    otherUser: serializeUserForViewer(account, userId, preferences),
+    lastMessage: lastMessage ? await serializeMessageWithReply(
+      lastMessage,
+      userId,
+      conversation,
+      { recipientReadReceiptsEnabled: preferences.privacy.readReceipts }
+    ) : null,
     lastMessageAt: lastMessage?.createdAt ?? null,
     unreadCount,
     historyCutoffAt: getMessageHistoryCutoff(conversation, userId),

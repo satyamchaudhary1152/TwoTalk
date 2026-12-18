@@ -9,6 +9,7 @@ export default function NewChatDialog({ onClose, onSelect }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [selectingId, setSelectingId] = useState(null);
+  const [profileRefresh, setProfileRefresh] = useState(0);
   const inputRef = useRef(null);
 
   useEffect(() => {
@@ -19,6 +20,12 @@ export default function NewChatDialog({ onClose, onSelect }) {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [onClose, selectingId]);
+
+  useEffect(() => {
+    const refreshProfiles = () => setProfileRefresh((current) => current + 1);
+    window.addEventListener('twotalk:profile-updated', refreshProfiles);
+    return () => window.removeEventListener('twotalk:profile-updated', refreshProfiles);
+  }, []);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -45,7 +52,7 @@ export default function NewChatDialog({ onClose, onSelect }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [profileRefresh, query]);
 
   async function selectUser(user) {
     setSelectingId(user._id);

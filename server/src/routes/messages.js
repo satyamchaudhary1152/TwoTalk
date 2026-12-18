@@ -12,6 +12,7 @@ import { Message } from '../models/Message.js';
 import { Conversation } from '../models/Conversation.js';
 import { isMessageVisibleToUser, visibleMessagesFilter } from '../services/messageVisibility.js';
 import { emitToConversation, emitToUser, isUserConnected } from '../sockets/index.js';
+import { readReceiptsEnabled } from '../services/privacy.js';
 
 const router = Router();
 router.use(authenticate);
@@ -57,7 +58,8 @@ router.post('/', async (req, res, next) => {
       clientMessageId: input.clientMessageId,
       status: isUserConnected(recipientId) ? 'delivered' : 'sent'
     });
-    const currentConversation = await Conversation.findById(conversation._id).select('historyCutoffs bothHistoryCutoff');
+    const currentConversation = await Conversation.findById(conversation._id)
+      .select('participants historyCutoffs bothHistoryCutoff');
     if (!isMessageVisibleToUser(message, currentConversation, req.user._id)) {
       return res.status(409).json({ error: 'This message is no longer available.' });
     }
@@ -97,7 +99,7 @@ router.patch('/:id', async (req, res, next) => {
     if (!message) return res.status(404).json({ error: 'Message not found.' });
 
     const currentConversation = await Conversation.findById(conversation._id)
-      .select('historyCutoffs bothHistoryCutoff');
+      .select('participants historyCutoffs bothHistoryCutoff');
     if (!isMessageVisibleToUser(message, currentConversation, req.user._id)) {
       return res.status(404).json({ error: 'Message not found.' });
     }
@@ -122,6 +124,7 @@ router.patch('/:id/read', async (req, res, next) => {
     const target = await Message.findById(req.params.id).select('conversationId');
     if (!target) return res.status(404).json({ error: 'Message not found.' });
     const conversation = await assertConversationAccess(target.conversationId, req.user._id);
+    const exposeReadReceipts = await readReceiptsEnabled(req.user._id);
     const visibleFilter = {
       ...visibleMessagesFilter(conversation, req.user._id),
       _id: req.params.id
@@ -151,7 +154,11 @@ router.patch('/:id/read', async (req, res, next) => {
       readerId: String(req.user._id),
       changed: true
     };
-    emitToConversation(conversation, 'message_read', payload);
+    if (exposeReadReceipts) {
+      emitToConversation(conversation, 'message_read', payload);
+    } else {
+      emitToUser(req.user._id, 'message_read', payload);
+    }
     res.json(payload);
   } catch (error) {
     next(error);
@@ -177,7 +184,7 @@ router.post('/:id/reactions', async (req, res, next) => {
     await message.save();
     const [currentMessage, currentConversation] = await Promise.all([
       Message.findById(message._id),
-      Conversation.findById(conversation._id).select('historyCutoffs bothHistoryCutoff')
+      Conversation.findById(conversation._id).select('participants historyCutoffs bothHistoryCutoff')
     ]);
     if (!isMessageVisibleToUser(currentMessage, currentConversation, req.user._id)) {
       return res.status(404).json({ error: 'Message not found.' });

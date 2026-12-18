@@ -46,6 +46,7 @@ function lastMessagePreview(message, currentUserId) {
 }
 
 function partnerPresence(partner) {
+  if (partner.isOnline === null && partner.lastSeen === null) return 'Presence unavailable';
   if (partner.isOnline) return 'Online now';
   if (!partner.lastSeen) return 'Offline';
   const date = new Date(partner.lastSeen);
@@ -90,6 +91,17 @@ export default function ConversationSidebar() {
     }
     pinStorageReady.current = true;
   }, [pinStorageKey]);
+
+  useEffect(() => {
+    const closeUpdatedProfile = (event) => {
+      const updatedUserId = String(event.detail?.userId ?? '');
+      setPhotoUser((current) => (
+        current && String(current._id) === updatedUserId ? null : current
+      ));
+    };
+    window.addEventListener('twotalk:profile-updated', closeUpdatedProfile);
+    return () => window.removeEventListener('twotalk:profile-updated', closeUpdatedProfile);
+  }, []);
 
   useEffect(() => {
     if (!pinStorageReady.current || conversationLoading || conversationError) return;

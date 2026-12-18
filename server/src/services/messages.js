@@ -3,6 +3,7 @@ import { Conversation } from '../models/Conversation.js';
 import { nextMessageCreatedAt } from './conversation.js';
 import { isMessageVisibleToUser, visibleMessagesFilter } from './messageVisibility.js';
 import { enqueuePrivateMessageNotification } from './pushNotifications.js';
+import { canExposeReadReceipt } from './privacy.js';
 
 async function queueMessageNotification(message, conversation) {
   try {
@@ -117,7 +118,7 @@ export async function populateReplyTargets(messages) {
   });
 }
 
-export async function serializeMessageWithReply(message, userId = null, conversation = null) {
+export async function serializeMessageWithReply(message, userId = null, conversation = null, options = {}) {
   const replyToId = message?.replyTo
     ? String(message.replyTo._id ?? message.replyTo)
     : null;
@@ -125,6 +126,14 @@ export async function serializeMessageWithReply(message, userId = null, conversa
     await populateReplyTargets(message);
   }
   const serialized = serializeMessage(message);
+  if (!await canExposeReadReceipt(
+    message,
+    userId,
+    conversation,
+    options.recipientReadReceiptsEnabled
+  )) {
+    serialized.status = 'delivered';
+  }
   if (replyToId && !message.replyTo) {
     serialized.replyTo = { _id: replyToId, deleted: true };
   } else if (replyToId && (

@@ -60,7 +60,13 @@ async function startSocketServer(t) {
     isOnline: false
   });
 
-  User.findById = async (id) => String(id) === String(userId) ? user : null;
+  User.findById = (id) => {
+    const result = String(id) === String(userId) ? user : null;
+    return {
+      select() { return this; },
+      then(resolve, reject) { return Promise.resolve(result).then(resolve, reject); }
+    };
+  };
   User.updateOne = async () => ({ acknowledged: true, modifiedCount: 1 });
   Conversation.find = () => ({ select: async () => [] });
   Conversation.findOne = async (query) => {

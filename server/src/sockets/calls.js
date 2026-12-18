@@ -4,6 +4,7 @@ import { Conversation } from '../models/Conversation.js';
 import { Message } from '../models/Message.js';
 import { createCallMessage, serializeMessageWithReply } from '../services/messages.js';
 import { isMessageVisibleToUser } from '../services/messageVisibility.js';
+import { getEffectivePreferences, serializeUserForViewer } from '../services/privacy.js';
 
 const activeCalls = new Map();
 const userRoom = (userId) => `user:${userId}`;
@@ -101,7 +102,7 @@ function persistImmediateCallLog(io, call, status) {
 export function registerCallHandlers({ io, socket, user, isUserConnected, getActiveConversation }) {
   const userId = String(user._id);
 
-  socket.on('call:initiate', (raw, callback) => {
+  socket.on('call:initiate', async (raw, callback) => {
     let input;
     try {
       input = initiateSchema.parse(raw);
@@ -134,6 +135,14 @@ export function registerCallHandlers({ io, socket, user, isUserConnected, getAct
       return;
     }
 
+    let callerProfile;
+    try {
+      callerProfile = serializeUserForViewer(user, calleeId, await getEffectivePreferences(userId));
+    } catch {
+      acknowledge(callback, { ok: false, error: 'The call could not be started.' });
+      return;
+    }
+
     const call = {
       conversation,
       callId: randomUUID(),
@@ -157,35 +166,53 @@ export function registerCallHandlers({ io, socket, user, isUserConnected, getAct
       caller: {
         _id: userId,
         displayName: user.displayName,
-        profilePicture: user.profilePicture
+        profilePicture: callerProfile.profilePicture
       }
     });
   });
 
-  socket.on('call:accept', (raw, callback) => {
+  socket.on('call:accept', async (raw, callback) => {
+    let input;
     try {
-      const { callId } = callIdSchema.parse(raw);
-      const call = callFor(callId, userId);
-      if (!call || String(call.calleeId) !== userId || call.phase !== 'ringing') {
-        acknowledge(callback, { ok: false, error: 'This call can no longer be accepted.' });
-        return;
-      }
-      clearTimeout(call.ringTimer);
-      call.phase = 'connecting';
-      call.connectionTimer = setTimeout(() => finishCall(io, call, 'failed', 'connection-timeout'), timeoutMs);
-      call.connectionTimer.unref?.();
-      acknowledge(callback, { ok: true });
-      io.to(userRoom(String(call.callerId))).emit('call:accept', {
-        callId,
-        callee: {
-          _id: userId,
-          displayName: user.displayName,
-          profilePicture: user.profilePicture
-        }
-      });
+      input = callIdSchema.parse(raw);
     } catch {
       acknowledge(callback, { ok: false, error: 'Invalid call response.' });
+      return;
     }
+    let call = callFor(input.callId, userId);
+    if (!call || String(call.calleeId) !== userId || call.phase !== 'ringing') {
+      acknowledge(callback, { ok: false, error: 'This call can no longer be accepted.' });
+      return;
+    }
+    let calleeProfile;
+    try {
+      calleeProfile = serializeUserForViewer(
+        user,
+        call.callerId,
+        await getEffectivePreferences(userId)
+      );
+    } catch {
+      acknowledge(callback, { ok: false, error: 'The call profile could not be loaded.' });
+      return;
+    }
+    call = callFor(input.callId, userId);
+    if (!call || String(call.calleeId) !== userId || call.phase !== 'ringing') {
+      acknowledge(callback, { ok: false, error: 'This call can no longer be accepted.' });
+      return;
+    }
+    clearTimeout(call.ringTimer);
+    call.phase = 'connecting';
+    call.connectionTimer = setTimeout(() => finishCall(io, call, 'failed', 'connection-timeout'), timeoutMs);
+    call.connectionTimer.unref?.();
+    acknowledge(callback, { ok: true });
+    io.to(userRoom(String(call.callerId))).emit('call:accept', {
+      callId: input.callId,
+      callee: {
+        _id: userId,
+        displayName: user.displayName,
+        profilePicture: calleeProfile.profilePicture
+      }
+    });
   });
 
   socket.on('call:decline', (raw, callback) => {

@@ -148,6 +148,17 @@ export default function ChatPage() {
   const bottomRef = useRef(null);
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
+
+  useEffect(() => {
+    const closeUpdatedProfile = (event) => {
+      const updatedUserId = String(event.detail?.userId ?? '');
+      setPhotoUser((current) => (
+        current && String(current._id) === updatedUserId ? null : current
+      ));
+    };
+    window.addEventListener('twotalk:profile-updated', closeUpdatedProfile);
+    return () => window.removeEventListener('twotalk:profile-updated', closeUpdatedProfile);
+  }, []);
   const textRef = useRef(null);
   const pointerGesture = useRef(null);
   const suppressNextClick = useRef(false);
@@ -429,6 +440,7 @@ export default function ChatPage() {
   }, [loading]);
 
   const lastSeen = useMemo(() => {
+    if (partner?.isOnline === null && partner?.lastSeen === null) return 'Presence unavailable';
     if (!partner?.lastSeen) return 'Offline';
     const date = new Date(partner.lastSeen);
     return `Last seen ${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${timeLabel(date)}`;

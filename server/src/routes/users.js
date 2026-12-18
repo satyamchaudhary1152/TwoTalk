@@ -2,6 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../middleware/auth.js';
 import { User } from '../models/User.js';
+import {
+  canDiscoverByPhone,
+  getEffectivePreferences,
+  getEffectivePreferencesForUsers,
+  serializeUserForViewer
+} from '../services/privacy.js';
 import { normalizePhoneNumber } from '../utils/identity.js';
 
 const router = Router();
@@ -24,10 +30,18 @@ router.get('/search', async (req, res, next) => {
     const { q } = searchSchema.parse(req.query);
     const normalizedUsername = q.toLowerCase();
     const clauses = [{ username: { $regex: `^${escapeRegex(normalizedUsername)}` } }];
+    let phoneNumber = null;
     try {
-      clauses.push({ phoneNumber: normalizePhoneNumber(q) });
+      phoneNumber = normalizePhoneNumber(q);
     } catch (error) {
       if (!(error instanceof TypeError)) throw error;
+    }
+    if (phoneNumber) {
+      const phoneMatch = await User.findOne({ phoneNumber }).select('_id').lean();
+      if (phoneMatch) {
+        const preferences = await getEffectivePreferences(phoneMatch._id);
+        if (canDiscoverByPhone(preferences)) clauses.push({ _id: phoneMatch._id });
+      }
     }
 
     const users = await User.find({
@@ -37,16 +51,14 @@ router.get('/search', async (req, res, next) => {
       .select('_id username displayName profilePicture isOnline lastSeen')
       .sort({ username: 1 })
       .limit(20);
+    const preferencesByUser = await getEffectivePreferencesForUsers(users.map((user) => user._id));
 
     res.json({
-      users: users.map((user) => ({
-        _id: String(user._id),
-        username: user.username,
-        displayName: user.displayName,
-        profilePicture: user.profilePicture,
-        isOnline: user.isOnline,
-        lastSeen: user.lastSeen
-      }))
+      users: users.map((user) => serializeUserForViewer(
+        user,
+        req.user._id,
+        preferencesByUser.get(String(user._id))
+      ))
     });
   } catch (error) {
     if (error?.name === 'ZodError') return res.status(400).json({ error: 'Enter a username or phone number to search.' });

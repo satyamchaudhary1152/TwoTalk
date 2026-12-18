@@ -11,6 +11,7 @@ import messageRoutes from './routes/messages.js';
 import uploadRoutes from './routes/uploads.js';
 import callRoutes from './routes/calls.js';
 import pushRoutes from './routes/push.js';
+import preferencesRoutes from './routes/preferences.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import { isTrustedOrigin, isUnsafeMethod } from './utils/origins.js';
 
@@ -64,6 +65,7 @@ const userSearchLimiter = rateLimit({
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth', authRoutes);
+app.use('/api/preferences', preferencesRoutes);
 app.use('/api/users/search', userSearchLimiter);
 app.use('/api/users', userRoutes);
 app.use('/api/conversations', conversationRoutes);

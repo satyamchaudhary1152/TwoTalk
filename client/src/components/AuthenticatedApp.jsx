@@ -308,15 +308,14 @@ export default function AuthenticatedApp() {
         }
         : value));
     };
-    const onUserOnline = ({ userId }) => {
+    const onUserPresenceUpdated = ({ userId, isOnline, lastSeen }) => {
       setConversations((current) => current.map((item) => item.otherUser?._id === userId
-        ? { ...item, otherUser: { ...item.otherUser, isOnline: true } }
+        ? { ...item, otherUser: { ...item.otherUser, isOnline, lastSeen } }
         : item));
     };
-    const onUserOffline = ({ userId, lastSeen }) => {
-      setConversations((current) => current.map((item) => item.otherUser?._id === userId
-        ? { ...item, otherUser: { ...item.otherUser, isOnline: false, lastSeen } }
-        : item));
+    const onUserProfileUpdated = ({ userId }) => {
+      window.dispatchEvent(new CustomEvent('twotalk:profile-updated', { detail: { userId } }));
+      refreshConversation().catch((error) => toast.error(error.message));
     };
 
     connection.on('connect', onConnect);
@@ -333,8 +332,8 @@ export default function AuthenticatedApp() {
     connection.on('message_deleted_for_both', onMessageDeletedForBoth);
     connection.on('conversation_history_hidden', onConversationHistoryHidden);
     connection.on('conversation_history_cleared', onConversationHistoryCleared);
-    connection.on('user_online', onUserOnline);
-    connection.on('user_offline', onUserOffline);
+    connection.on('user_presence_updated', onUserPresenceUpdated);
+    connection.on('user_profile_updated', onUserProfileUpdated);
 
     return () => {
       connection.off('connect', onConnect);
@@ -351,8 +350,8 @@ export default function AuthenticatedApp() {
       connection.off('message_deleted_for_both', onMessageDeletedForBoth);
       connection.off('conversation_history_hidden', onConversationHistoryHidden);
       connection.off('conversation_history_cleared', onConversationHistoryCleared);
-      connection.off('user_online', onUserOnline);
-      connection.off('user_offline', onUserOffline);
+      connection.off('user_presence_updated', onUserPresenceUpdated);
+      connection.off('user_profile_updated', onUserProfileUpdated);
       connection.disconnect();
       setSocket((current) => current === connection ? null : current);
       setConnected(false);

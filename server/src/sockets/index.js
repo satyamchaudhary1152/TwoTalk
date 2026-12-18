@@ -8,6 +8,11 @@ import { Message } from '../models/Message.js';
 import { assertConversationAccess } from '../services/conversation.js';
 import { assertReplyTarget, createMessage, serializeMessageWithReply } from '../services/messages.js';
 import { isMessageVisibleToUser, visibleMessagesFilter } from '../services/messageVisibility.js';
+import {
+  getEffectivePreferences,
+  getEffectivePreferencesForUsers,
+  serializeUserForViewer
+} from '../services/privacy.js';
 import { socketUserIsAllowed } from '../middleware/auth.js';
 import { isTrustedOrigin } from '../utils/origins.js';
 import { registerCallHandlers, terminateCallForUser } from './calls.js';
@@ -72,20 +77,52 @@ export function isUserConnected(userId) {
   return userConnections.has(String(userId));
 }
 
-async function emitPresenceForUser(user, event, lastSeen) {
+async function visiblePresenceForViewer(userId, viewerId) {
+  const [user, preferences] = await Promise.all([
+    User.findById(userId).select('_id username displayName profilePicture isOnline lastSeen'),
+    getEffectivePreferences(userId)
+  ]);
+  if (!user) return null;
+  const profile = serializeUserForViewer(user, viewerId, preferences);
+  return {
+    userId: String(user._id),
+    isOnline: profile.isOnline,
+    lastSeen: profile.lastSeen
+  };
+}
+
+async function emitPresenceForUser(userId, refreshProfile = false) {
+  if (!io) return;
+  const user = await User.findById(userId).select('_id username displayName profilePicture isOnline lastSeen');
+  if (!user) return;
   const conversations = await Conversation.find({
     participants: user._id,
     $expr: { $eq: [{ $size: '$participants' }, 2] }
   }).select('participants');
+  if (!conversations.length) return;
+  const preferencesByUser = await getEffectivePreferencesForUsers([user._id]);
   for (const conversation of conversations) {
     const otherUserId = conversation.participants.find((participant) => String(participant) !== String(user._id));
     if (otherUserId) {
-      io.to(userRoom(String(otherUserId))).emit(event, {
+      const profile = serializeUserForViewer(
+        user,
+        otherUserId,
+        preferencesByUser.get(String(user._id))
+      );
+      io.to(userRoom(String(otherUserId))).emit('user_presence_updated', {
         userId: String(user._id),
-        ...(lastSeen ? { lastSeen: lastSeen.toISOString() } : {})
+        isOnline: profile.isOnline,
+        lastSeen: profile.lastSeen
       });
+      if (refreshProfile) {
+        io.to(userRoom(String(otherUserId))).emit('user_profile_updated', { userId: String(user._id) });
+      }
     }
   }
+}
+
+export async function emitPrivacyUpdateForUser(userId) {
+  await emitPresenceForUser(userId, true);
 }
 
 async function joinConversation(socket, user, conversationId) {
@@ -102,7 +139,8 @@ async function joinConversation(socket, user, conversationId) {
 
   const otherUserId = conversation.participants.find((participant) => String(participant) !== String(user._id));
   if (isUserConnected(otherUserId)) {
-    socket.emit('user_online', { userId: String(otherUserId) });
+    const presence = await visiblePresenceForViewer(otherUserId, user._id);
+    if (presence) socket.emit('user_presence_updated', presence);
   }
 
   const pending = await Message.find({
@@ -167,7 +205,7 @@ export function initializeSockets(httpServer) {
           terminateCallForUser({ io, userId });
           const lastSeen = new Date();
           await User.updateOne({ _id: user._id }, { $set: { isOnline: false, lastSeen } });
-          await emitPresenceForUser(user, 'user_offline', lastSeen);
+          await emitPresenceForUser(user._id);
         } else {
           userConnections.set(userId, activeConnections - 1);
         }
@@ -259,7 +297,7 @@ export function initializeSockets(httpServer) {
             status: recipientConnected ? 'delivered' : 'sent'
           });
           const currentConversation = await Conversation.findById(conversation._id)
-            .select('historyCutoffs bothHistoryCutoff');
+            .select('participants historyCutoffs bothHistoryCutoff');
           if (!isMessageVisibleToUser(message, currentConversation, userId)) {
             acknowledge(callback, { error: 'This message is no longer available.' });
             return;
@@ -302,7 +340,7 @@ export function initializeSockets(httpServer) {
       if (existingConnections === 0) {
         await User.updateOne({ _id: user._id }, { $set: { isOnline: true } });
         if (!socket.connected) return;
-        await emitPresenceForUser(user, 'user_online');
+        await emitPresenceForUser(user._id);
       }
     } catch (error) {
       console.error('Socket connection setup failed:', error);

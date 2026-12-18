@@ -11,10 +11,11 @@ Object.assign(process.env, {
   CLIENT_URL: 'http://localhost:5173'
 });
 
-const [{ app }, { env }, { User }, { Conversation }, { Message }, { assertReplyTarget, serializeMessage, serializeMessageWithReply }, { sendSchema, initializeSockets }] = await Promise.all([
+const [{ app }, { env }, { User }, { UserPreferences }, { Conversation }, { Message }, { assertReplyTarget, serializeMessage, serializeMessageWithReply }, { sendSchema, initializeSockets }] = await Promise.all([
   import('../src/app.js'),
   import('../src/config/env.js'),
   import('../src/models/User.js'),
+  import('../src/models/UserPreferences.js'),
   import('../src/models/Conversation.js'),
   import('../src/models/Message.js'),
   import('../src/services/messages.js'),
@@ -36,6 +37,7 @@ function installRouteFixture(t, {
 } = {}) {
   const originals = {
     userFindById: User.findById,
+    preferencesFindOne: UserPreferences.findOne,
     conversationFindOne: Conversation.findOne,
     conversationFindById: Conversation.findById,
     messageFindById: Message.findById,
@@ -68,6 +70,10 @@ function installRouteFixture(t, {
   const state = { target, updateFilter: null, update: null, updateCount: 0 };
 
   User.findById = async (id) => ({ _id: String(id) });
+  UserPreferences.findOne = () => ({
+    select() { return this; },
+    lean: async () => null
+  });
   Conversation.findOne = async (query) => (
     String(query._id) === String(conversation._id)
       && conversation.participants.some((id) => String(id) === String(query.participants))
@@ -92,6 +98,7 @@ function installRouteFixture(t, {
 
   t.after(() => {
     User.findById = originals.userFindById;
+    UserPreferences.findOne = originals.preferencesFindOne;
     Conversation.findOne = originals.conversationFindOne;
     Conversation.findById = originals.conversationFindById;
     Message.findById = originals.messageFindById;
@@ -390,6 +397,7 @@ test('message edits reach authorized participant devices and have no Socket.IO e
   const originals = {
     userFindById: User.findById,
     userUpdateOne: User.updateOne,
+    preferencesFindOne: UserPreferences.findOne,
     conversationFind: Conversation.find,
     conversationFindOne: Conversation.findOne,
     conversationFindById: Conversation.findById,
@@ -423,7 +431,17 @@ test('message edits reach authorized participant devices and have no Socket.IO e
     updatedAt: createdAt
   };
   let updateCount = 0;
-  User.findById = async (id) => ({ _id: String(id), isOnline: false });
+  User.findById = (id) => {
+    const user = { _id: String(id), isOnline: false };
+    return {
+      select() { return this; },
+      then(resolve, reject) { return Promise.resolve(user).then(resolve, reject); }
+    };
+  };
+  UserPreferences.findOne = () => ({
+    select() { return this; },
+    lean: async () => null
+  });
   User.updateOne = async () => ({ acknowledged: true, modifiedCount: 1 });
   Conversation.find = () => ({ select: async () => [] });
   Conversation.findOne = async (query) => (
@@ -456,6 +474,7 @@ test('message edits reach authorized participant devices and have no Socket.IO e
     if (httpServer.listening) await new Promise((resolve) => httpServer.close(resolve));
     User.findById = originals.userFindById;
     User.updateOne = originals.userUpdateOne;
+    UserPreferences.findOne = originals.preferencesFindOne;
     Conversation.find = originals.conversationFind;
     Conversation.findOne = originals.conversationFindOne;
     Conversation.findById = originals.conversationFindById;

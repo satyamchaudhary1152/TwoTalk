@@ -15,6 +15,7 @@ import {
   visibleMessagesFilter
 } from '../services/messageVisibility.js';
 import { emitToConversation, emitToUser } from '../sockets/index.js';
+import { getEffectivePreferences, readReceiptsEnabled } from '../services/privacy.js';
 
 const router = Router();
 router.use(authenticate);
@@ -48,6 +49,7 @@ router.post('/', async (req, res, next) => {
 router.patch('/:id/read', async (req, res, next) => {
   try {
     const conversation = await assertConversationAccess(req.params.id, req.user._id);
+    const exposeReadReceipts = await readReceiptsEnabled(req.user._id);
     const result = await Message.updateMany({
       ...visibleMessagesFilter(conversation, req.user._id),
       senderId: { $ne: req.user._id },
@@ -58,7 +60,13 @@ router.patch('/:id/read', async (req, res, next) => {
       readerId: String(req.user._id),
       markedCount: result.modifiedCount
     };
-    if (result.modifiedCount > 0) emitToConversation(conversation, 'conversation_read', payload);
+    if (result.modifiedCount > 0) {
+      if (exposeReadReceipts) {
+        emitToConversation(conversation, 'conversation_read', payload);
+      } else {
+        emitToUser(req.user._id, 'conversation_read', payload);
+      }
+    }
     res.json(payload);
   } catch (error) {
     next(error);
@@ -120,6 +128,8 @@ router.get('/:id/messages', async (req, res, next) => {
       before: z.string().optional(),
       limit: z.coerce.number().int().min(1).max(100).default(40)
     }).parse(req.query);
+    const otherUserId = conversation.participants.find((id) => String(id) !== String(req.user._id));
+    const otherPreferences = await getEffectivePreferences(otherUserId);
     const filter = visibleMessagesFilter(conversation, req.user._id);
     if (query.before) {
       if (!/^[a-f\d]{24}$/i.test(query.before)) return res.status(400).json({ error: 'Invalid message cursor.' });
@@ -135,7 +145,9 @@ router.get('/:id/messages', async (req, res, next) => {
     await populateReplyTargets(descending);
     res.json({
       messages: await Promise.all(descending.reverse().map((message) => (
-        serializeMessageWithReply(message, req.user._id, conversation)
+        serializeMessageWithReply(message, req.user._id, conversation, {
+          recipientReadReceiptsEnabled: otherPreferences.privacy.readReceipts
+        })
       ))),
       hasMore: descending.length === query.limit,
       nextCursor: descending.length ? String(descending[0]._id) : null

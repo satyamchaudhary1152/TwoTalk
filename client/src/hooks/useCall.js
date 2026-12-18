@@ -84,6 +84,12 @@ export default function useCall(socket, partner) {
     setCallState(nextCall);
   }, []);
 
+  useEffect(() => {
+    const current = callRef.current;
+    if (!current?.partner?._id || current.partner._id !== partner?._id) return;
+    updateCall({ ...current, partner });
+  }, [partner, updateCall]);
+
   const releaseMedia = useCallback(() => {
     clearTimeout(disconnectTimerRef.current);
     disconnectTimerRef.current = null;

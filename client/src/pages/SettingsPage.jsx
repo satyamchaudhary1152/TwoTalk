@@ -22,7 +22,7 @@ import {
 
 const SETTINGS_CATEGORIES = [
   { id: 'account', title: 'Account', description: 'Your profile and sign-in details', icon: UserRound, keywords: 'profile username photo display name' },
-  { id: 'privacy', title: 'Privacy', description: 'Understand what is visible to others', icon: LockKeyhole, keywords: 'phone visibility last seen online blocked' },
+  { id: 'privacy', title: 'Privacy', description: 'Understand what is visible to others', icon: LockKeyhole, keywords: 'phone discovery visibility last seen online profile photo about contacts read receipts' },
   { id: 'notifications', title: 'Notifications', description: 'Background alerts for this device', icon: Bell, keywords: 'messages calls sound vibration push' },
   { id: 'appearance', title: 'Appearance', description: 'Choose a theme for your space', icon: Palette, keywords: 'light dark color font chat' },
   { id: 'chats', title: 'Chats', description: 'Your conversation features and defaults', icon: MessageCircle, keywords: 'messages media history replies edits' },
@@ -261,6 +261,136 @@ function NotificationSettings({ userId }) {
   );
 }
 
+function PrivacySettings() {
+  const [preferences, setPreferences] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [savingField, setSavingField] = useState('');
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    api.get('/preferences/me')
+      .then(({ preferences: saved }) => {
+        if (active) setPreferences(saved);
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError.message || 'Privacy settings could not be loaded.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [reloadKey]);
+
+  async function savePreference(field, value) {
+    if (!preferences || savingField) return;
+    setSavingField(field);
+    setError('');
+    setStatus('');
+    try {
+      const { preferences: updated } = await api.patch('/preferences/me', {
+        privacy: { [field]: value },
+        revision: preferences.revision
+      });
+      setPreferences(updated);
+      setStatus('Privacy preference saved.');
+    } catch (saveError) {
+      try {
+        const { preferences: latest } = await api.get('/preferences/me');
+        setPreferences(latest);
+        if (saveError.status === 409) {
+          setError('These settings changed in another session. The latest values are loaded; please reapply your change.');
+        } else {
+          setError(saveError.message || 'Privacy preference could not be saved.');
+        }
+      } catch (reloadError) {
+        setError(`${saveError.message} The latest settings could not be reloaded: ${reloadError.message}`);
+      }
+    } finally {
+      setSavingField('');
+    }
+  }
+
+  const visibilityOptions = (
+    <>
+      <option value="everyone">Everyone</option>
+      <option value="contacts">Contacts (not available yet)</option>
+      <option value="nobody">Nobody</option>
+    </>
+  );
+  const privacy = preferences?.privacy;
+  const discoveryValue = privacy?.phoneDiscovery === 'existing_behavior'
+    ? 'everyone'
+    : privacy?.phoneDiscovery;
+
+  return (
+    <div className="settings-panel">
+      <div className="settings-panel-heading">
+        <div><span className="settings-kicker">YOUR PRIVACY</span><h2>Visibility and receipts</h2><p>These preferences are saved to your TwoTalk account.</p></div>
+        <span className="settings-panel-icon"><LockKeyhole size={20} /></span>
+      </div>
+      {error && <p className="settings-inline-status" role="alert">{error}</p>}
+      {status && <p className="settings-inline-status" role="status">{status}</p>}
+      {loading ? (
+        <p className="settings-inline-status" role="status">Loading privacy settings…</p>
+      ) : !preferences ? (
+        <button type="button" className="settings-secondary-button" onClick={() => setReloadKey((key) => key + 1)}>
+          Try again
+        </button>
+      ) : (
+        <div className="settings-privacy-list" aria-busy={Boolean(savingField)}>
+          <label className="settings-privacy-row" htmlFor="privacy-phone-visibility">
+            <span><strong>Phone number visibility</strong><small>Phone numbers are not included in profile responses. This preference is kept separate from phone discovery.</small></span>
+            <select id="privacy-phone-visibility" className="settings-field" value={privacy.phoneVisibility} disabled={Boolean(savingField)} onChange={(event) => savePreference('phoneVisibility', event.target.value)}>
+              {visibilityOptions}
+            </select>
+          </label>
+          <label className="settings-privacy-row" htmlFor="privacy-phone-discovery">
+            <span><strong>Phone number discovery</strong><small>Controls whether other users can find your account by exact phone number. Existing behavior is preserved until you choose a different option.</small></span>
+            <select id="privacy-phone-discovery" className="settings-field" value={discoveryValue} disabled={Boolean(savingField)} onChange={(event) => savePreference('phoneDiscovery', event.target.value)}>
+              {visibilityOptions}
+            </select>
+          </label>
+          <label className="settings-privacy-row" htmlFor="privacy-last-seen">
+            <span><strong>Last seen</strong><small>Controls whether your last active time appears to other users.</small></span>
+            <select id="privacy-last-seen" className="settings-field" value={privacy.lastSeenVisibility} disabled={Boolean(savingField)} onChange={(event) => savePreference('lastSeenVisibility', event.target.value)}>
+              {visibilityOptions}
+            </select>
+          </label>
+          <label className="settings-privacy-row" htmlFor="privacy-online">
+            <span><strong>Online status</strong><small>Controls whether other users can see when you are online.</small></span>
+            <select id="privacy-online" className="settings-field" value={privacy.onlineVisibility} disabled={Boolean(savingField)} onChange={(event) => savePreference('onlineVisibility', event.target.value)}>
+              {visibilityOptions}
+            </select>
+          </label>
+          <label className="settings-privacy-row" htmlFor="privacy-profile-photo">
+            <span><strong>Profile photo</strong><small>Controls whether your profile photo appears in search and conversation details.</small></span>
+            <select id="privacy-profile-photo" className="settings-field" value={privacy.profilePhotoVisibility} disabled={Boolean(savingField)} onChange={(event) => savePreference('profilePhotoVisibility', event.target.value)}>
+              {visibilityOptions}
+            </select>
+          </label>
+          <label className="settings-privacy-row" htmlFor="privacy-about">
+            <span><strong>About</strong><small>Controls any About value returned by profile APIs. TwoTalk does not currently have an About profile field.</small></span>
+            <select id="privacy-about" className="settings-field" value={privacy.aboutVisibility} disabled={Boolean(savingField)} onChange={(event) => savePreference('aboutVisibility', event.target.value)}>
+              {visibilityOptions}
+            </select>
+          </label>
+          <label className="settings-privacy-row settings-privacy-checkbox" htmlFor="privacy-read-receipts">
+            <span><strong>Read receipts</strong><small>When off, your messages' read status is withheld from the other person. Delivery receipts and your unread count continue to work.</small></span>
+            <input id="privacy-read-receipts" type="checkbox" checked={privacy.readReceipts} disabled={Boolean(savingField)} onChange={(event) => savePreference('readReceipts', event.target.checked)} />
+          </label>
+          <p className="settings-field-note">Contacts-based visibility fails closed: until verified contact relationships exist, choosing Contacts hides that information from everyone except you. Phone discovery through Contacts is likewise unavailable until then.</p>
+          {savingField && <p className="settings-inline-status" role="status">Saving privacy preference…</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MusicSettings() {
   return (
     <div className="settings-syncplay-card">
@@ -284,14 +414,7 @@ function CategoryContent({ category, user, onUserUpdated, theme, onThemeChange, 
     case 'account':
       return <ProfileSettings user={user} onUserUpdated={onUserUpdated} />;
     case 'privacy':
-      return (
-        <div className="settings-panel">
-          <div className="settings-panel-heading"><div><span className="settings-kicker">YOUR PRIVACY</span><h2>Privacy information</h2><p>Controls are shown here only when TwoTalk can apply them.</p></div><span className="settings-panel-icon"><LockKeyhole size={20} /></span></div>
-          <SettingsRow icon={LockKeyhole} title="Phone number" description="Your phone number is private and is not shown on your profile." />
-          <SettingsRow icon={UserRound} title="Presence visibility" description="Separate last-seen and online visibility controls are not available in this version." />
-          <SettingsRow icon={Shield} title="Blocked users" description="Block-list management is not available in this version." />
-        </div>
-      );
+      return <PrivacySettings />;
     case 'notifications':
       return <NotificationSettings userId={user._id} />;
     case 'appearance':
