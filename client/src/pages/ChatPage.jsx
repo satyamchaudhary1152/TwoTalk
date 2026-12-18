@@ -12,6 +12,8 @@ import ProfilePhotoViewer from '../components/ProfilePhotoViewer';
 import { useAuth } from '../context/AuthContext';
 import { useAuthenticatedApp } from '../context/AuthenticatedAppContext';
 import { api } from '../services/api';
+import { reconcileConversationHistoryCutoff } from '../utils/conversationHistoryCutoff';
+import { createConversationRequestGuard } from '../utils/conversationRequestGuard';
 
 const QUICK_REACTIONS = ['❤️', '😂', '😍', '👍', '😢', '🔥', '👏'];
 const MAX_IMAGE_SIZE_MB = Number(import.meta.env.VITE_MAX_IMAGE_SIZE_MB) || 5;
@@ -155,8 +157,19 @@ export default function ChatPage() {
   const longPressTimer = useRef(null);
   const longPressTriggered = useRef(false);
   const hiddenMessageIds = useRef(new Set());
-  const historyCutoffRef = useRef(conversation?.historyCutoffAt ?? null);
-  historyCutoffRef.current = conversation?.historyCutoffAt ?? historyCutoffRef.current;
+  const conversationRequestGuardRef = useRef(null);
+  if (!conversationRequestGuardRef.current) {
+    conversationRequestGuardRef.current = createConversationRequestGuard(conversationId);
+  }
+  const historyCutoffRef = useRef({
+    conversationId,
+    cutoffAt: conversation?.historyCutoffAt ?? null
+  });
+  historyCutoffRef.current = reconcileConversationHistoryCutoff(
+    historyCutoffRef.current,
+    conversationId,
+    conversation?.historyCutoffAt
+  );
 
   useEffect(() => {
     if (!conversationLoading && !conversationError && (!conversation || !conversationIsValid)) {
@@ -172,6 +185,15 @@ export default function ChatPage() {
     setReplyTarget(null);
     setEditingMessage(null);
     setText('');
+    setLoadingOlder(false);
+    setHasMore(false);
+    setCursor(null);
+    previousScroll.current = null;
+    pendingMessageNavigation.current = null;
+  }, [conversationId]);
+
+  useLayoutEffect(() => {
+    conversationRequestGuardRef.current.setConversation(conversationId);
   }, [conversationId]);
 
   useEffect(() => () => {
@@ -193,35 +215,37 @@ export default function ChatPage() {
   useEffect(() => {
     if (!conversationIsValid || !conversation) return undefined;
     let active = true;
+    const requestGuard = conversationRequestGuardRef.current;
+    const request = requestGuard.capture();
     async function loadInitial() {
       setLoading(true);
       const readPromise = document.visibilityState === 'visible'
         ? markConversationRead(conversationId)
         .then(() => true)
         .catch((error) => {
-          if (active) toast.error(error.message);
+          if (active && requestGuard.isCurrent(request)) toast.error(error.message);
           return false;
         })
         : Promise.resolve(false);
       try {
         const page = await api.get(`/conversations/${conversationId}/messages?limit=40`);
-        if (!active) return;
+        if (!active || !requestGuard.isCurrent(request)) return;
         setMessages(page.messages.filter((message) => (
           !hiddenMessageIds.current.has(message._id)
-          && (!historyCutoffRef.current || new Date(message.createdAt) > new Date(historyCutoffRef.current))
+          && (!historyCutoffRef.current.cutoffAt || new Date(message.createdAt) > new Date(historyCutoffRef.current.cutoffAt))
         )));
         setHasMore(page.hasMore);
         setCursor(page.nextCursor);
         const markedRead = await readPromise;
-        if (active && markedRead) {
+        if (active && requestGuard.isCurrent(request) && markedRead) {
           setMessages((list) => list.map((message) => message.senderId !== user._id
             ? { ...message, status: 'read' }
             : message));
         }
       } catch (error) {
-        toast.error(error.message);
+        if (active && requestGuard.isCurrent(request)) toast.error(error.message);
       } finally {
-        if (active) setLoading(false);
+        if (active && requestGuard.isCurrent(request)) setLoading(false);
       }
     }
     loadInitial();
@@ -237,7 +261,7 @@ export default function ChatPage() {
     const onReceiveMessage = (message) => {
       if (String(message.conversationId) !== conversationId) return;
       if (message._id && hiddenMessageIds.current.has(message._id)) return;
-      if (historyCutoffRef.current && new Date(message.createdAt) <= new Date(historyCutoffRef.current)) return;
+      if (historyCutoffRef.current.cutoffAt && new Date(message.createdAt) <= new Date(historyCutoffRef.current.cutoffAt)) return;
       const currentMessages = messagesRef.current;
       setMessages((list) => sortAndMerge(list, [{ ...message, animateEmoji: true }]));
       if (message.senderId !== user._id) {
@@ -254,7 +278,7 @@ export default function ChatPage() {
     const onMessageSent = (message) => {
       if (String(message.conversationId) !== conversationId) return;
       if (message._id && hiddenMessageIds.current.has(message._id)) return;
-      if (historyCutoffRef.current && new Date(message.createdAt) <= new Date(historyCutoffRef.current)) return;
+      if (historyCutoffRef.current.cutoffAt && new Date(message.createdAt) <= new Date(historyCutoffRef.current.cutoffAt)) return;
       setMessages((list) => sortAndMerge(list, [{
         ...message,
         animateEmoji: Boolean(emojiMessageClass(message.text))
@@ -295,7 +319,7 @@ export default function ChatPage() {
     };
     const onCallLog = (message) => {
       if (String(message.conversationId) !== conversationId) return;
-      if (historyCutoffRef.current && new Date(message.createdAt) <= new Date(historyCutoffRef.current)) return;
+      if (historyCutoffRef.current.cutoffAt && new Date(message.createdAt) <= new Date(historyCutoffRef.current.cutoffAt)) return;
       setMessages((list) => sortAndMerge(list, [message]));
     };
     const onMessageHiddenForUser = ({ conversationId: eventConversationId, messageId, userId: affectedUserId }) => {
@@ -321,18 +345,18 @@ export default function ChatPage() {
     };
     const onConversationHistoryHidden = ({ conversationId: eventConversationId, userId: affectedUserId, cutoffAt }) => {
       if (affectedUserId !== user._id || String(eventConversationId) !== conversationId) return;
-      const cutoff = historyCutoffRef.current && new Date(historyCutoffRef.current) > new Date(cutoffAt)
-        ? historyCutoffRef.current
+      const cutoff = historyCutoffRef.current.cutoffAt && new Date(historyCutoffRef.current.cutoffAt) > new Date(cutoffAt)
+        ? historyCutoffRef.current.cutoffAt
         : cutoffAt;
-      historyCutoffRef.current = cutoff;
+      historyCutoffRef.current = { conversationId, cutoffAt: cutoff };
       setMessages((list) => list.filter((message) => new Date(message.createdAt) > new Date(cutoff)));
     };
     const onConversationHistoryCleared = ({ conversationId: eventConversationId, cutoffAt }) => {
       if (String(eventConversationId) !== conversationId) return;
-      const cutoff = historyCutoffRef.current && new Date(historyCutoffRef.current) > new Date(cutoffAt)
-        ? historyCutoffRef.current
+      const cutoff = historyCutoffRef.current.cutoffAt && new Date(historyCutoffRef.current.cutoffAt) > new Date(cutoffAt)
+        ? historyCutoffRef.current.cutoffAt
         : cutoffAt;
-      historyCutoffRef.current = cutoff;
+      historyCutoffRef.current = { conversationId, cutoffAt: cutoff };
       setMessages((list) => list.filter((message) => new Date(message.createdAt) > new Date(cutoff)));
     };
     const onTypingStart = ({ userId }) => {
@@ -406,6 +430,8 @@ export default function ChatPage() {
 
   async function loadOlder() {
     if (!hasMore || loadingOlder || !cursor || !conversationId) return;
+    const requestGuard = conversationRequestGuardRef.current;
+    const request = requestGuard.capture();
     setLoadingOlder(true);
     try {
       if (scrollRef.current) previousScroll.current = {
@@ -413,21 +439,26 @@ export default function ChatPage() {
         top: scrollRef.current.scrollTop
       };
       const page = await api.get(`/conversations/${conversationId}/messages?limit=40&before=${encodeURIComponent(cursor)}`);
+      if (!requestGuard.isCurrent(request)) return;
       setMessages((list) => sortAndMerge(list, page.messages.filter((message) => (
         !hiddenMessageIds.current.has(message._id)
-        && (!historyCutoffRef.current || new Date(message.createdAt) > new Date(historyCutoffRef.current))
+        && (!historyCutoffRef.current.cutoffAt || new Date(message.createdAt) > new Date(historyCutoffRef.current.cutoffAt))
       ))));
       setHasMore(page.hasMore);
       setCursor(page.nextCursor);
     } catch (error) {
-      previousScroll.current = null;
-      toast.error(error.message);
+      if (requestGuard.isCurrent(request)) {
+        previousScroll.current = null;
+        toast.error(error.message);
+      }
     } finally {
-      setLoadingOlder(false);
+      if (requestGuard.isCurrent(request)) setLoadingOlder(false);
     }
   }
 
   async function navigateToOriginal(messageId) {
+    const requestGuard = conversationRequestGuardRef.current;
+    const request = requestGuard.capture();
     const loadedElement = messageElements.current.get(messageId);
     if (loadedElement) {
       loadedElement.scrollIntoView({
@@ -459,9 +490,10 @@ export default function ChatPage() {
         && !messagesRef.current.some((message) => message._id === messageId)
         && !olderMessages.some((message) => message._id === messageId)) {
         const page = await api.get(`/conversations/${conversationId}/messages?limit=40&before=${encodeURIComponent(nextCursor)}`);
+        if (!requestGuard.isCurrent(request)) return;
         olderMessages.push(...page.messages.filter((message) => (
           !hiddenMessageIds.current.has(message._id)
-          && (!historyCutoffRef.current || new Date(message.createdAt) > new Date(historyCutoffRef.current))
+          && (!historyCutoffRef.current.cutoffAt || new Date(message.createdAt) > new Date(historyCutoffRef.current.cutoffAt))
         )));
         nextCursor = page.nextCursor;
         more = page.hasMore;
@@ -476,7 +508,7 @@ export default function ChatPage() {
       pendingMessageNavigation.current = messageId;
       setMessages((list) => sortAndMerge(list, olderMessages));
     } catch (error) {
-      toast.error(error.message);
+      if (requestGuard.isCurrent(request)) toast.error(error.message);
     }
   }
 
