@@ -14,6 +14,7 @@ import { useAuthenticatedApp } from '../context/AuthenticatedAppContext';
 import { api } from '../services/api';
 import { reconcileConversationHistoryCutoff } from '../utils/conversationHistoryCutoff';
 import { createConversationRequestGuard } from '../utils/conversationRequestGuard';
+import { matchesSwipeGesture } from '../utils/messageSwipeGesture';
 
 const QUICK_REACTIONS = ['❤️', '😂', '😍', '👍', '😢', '🔥', '👏'];
 const MAX_IMAGE_SIZE_MB = Number(import.meta.env.VITE_MAX_IMAGE_SIZE_MB) || 5;
@@ -953,6 +954,7 @@ export default function ChatPage() {
                 const emojiClass = message.type === 'text' ? emojiMessageClass(message.text) : '';
                 const emojiMotion = emojiClass ? emojiMotionClass(message.text, emojiClass, message.animateEmoji) : '';
                 const messageKey = message.clientMessageId ?? message._id;
+                const isSwipeTarget = matchesSwipeGesture(swipeGesture, message._id);
                 return (
                   <div key={messageKey}>
                     {newDay && <div className="date-divider"><span>{initials(message.createdAt)}</span></div>}
@@ -966,7 +968,7 @@ export default function ChatPage() {
                         }}
                         data-message-id={message._id}
                         className={`message-bubble ${own ? 'bubble-own' : 'bubble-theirs'} ${message.pending ? 'bubble-pending' : ''} ${reactionTarget === messageKey ? 'message-actions-open' : ''}`}
-                        style={swipeGesture?.messageId === message._id ? { transform: `translateX(${swipeGesture.offset}px)` } : undefined}
+                        style={isSwipeTarget ? { transform: `translateX(${swipeGesture.offset}px)` } : undefined}
                         onContextMenu={(event) => onMessageContextMenu(message, event)}
                         onPointerDown={(event) => onMessagePointerDown(message, event)}
                         onPointerMove={onMessagePointerMove}
@@ -974,7 +976,7 @@ export default function ChatPage() {
                         onPointerCancel={onMessagePointerCancel}
                         onClickCapture={onMessageClick}
                       >
-                        {swipeGesture?.messageId === message._id && <span className="reply-swipe-indicator" style={{ opacity: Math.min(swipeGesture.offset / 64, 1) }}><Reply size={17} /></span>}
+                        {isSwipeTarget && <span className="reply-swipe-indicator" style={{ opacity: Math.min(swipeGesture.offset / 64, 1) }}><Reply size={17} /></span>}
                         {message._id && message.type !== 'call' && <>
                           <div className={`message-tools ${reactionTarget === messageKey ? 'reaction-tools-open' : ''}`}>
                             {QUICK_REACTIONS.map((emoji) => <button key={emoji} aria-label={`React with ${emoji}`} onClick={() => { setReaction(message, emoji); setReactionTarget(null); }}>{emoji}</button>)}
