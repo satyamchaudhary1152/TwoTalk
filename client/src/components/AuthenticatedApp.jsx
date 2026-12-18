@@ -6,9 +6,11 @@ import CallOverlay from './CallOverlay';
 import ConversationSidebar from './ConversationSidebar';
 import InstallPrompt from './InstallPrompt';
 import NotificationOnboarding from './NotificationOnboarding';
+import SyncPlayInvitationDialog from './SyncPlayInvitationDialog';
 import { useAuth } from '../context/AuthContext';
 import { AuthenticatedAppContext } from '../context/AuthenticatedAppContext';
 import useCall from '../hooks/useCall';
+import useSyncPlay from '../hooks/useSyncPlay';
 import { api, socketUrl } from '../services/api';
 import { getSavedTheme, THEMES } from '../utils/themes';
 import { getPushDeviceId } from '../utils/pushNotifications';
@@ -444,6 +446,33 @@ export default function AuthenticatedApp() {
   }, [markConversationRead]);
 
   const callControls = useCall(socket, partner);
+  const syncPlay = useSyncPlay(socket, connected, String(user._id));
+  const [syncPlayInviteBusy, setSyncPlayInviteBusy] = useState(false);
+  const incomingSyncPlayInvitation = syncPlay.incomingInvitations[0] ?? null;
+  const invitationConversation = incomingSyncPlayInvitation
+    ? conversations.find((item) => String(item._id) === incomingSyncPlayInvitation.conversationId)
+    : null;
+  const handleAcceptSyncPlayInvitation = useCallback(async () => {
+    setSyncPlayInviteBusy(true);
+    try {
+      const session = await syncPlay.accept(incomingSyncPlayInvitation.sessionId);
+      navigate(`/chat/${session.conversationId}`);
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setSyncPlayInviteBusy(false);
+    }
+  }, [incomingSyncPlayInvitation, navigate, syncPlay.accept]);
+  const handleDeclineSyncPlayInvitation = useCallback(async () => {
+    setSyncPlayInviteBusy(true);
+    try {
+      await syncPlay.decline(incomingSyncPlayInvitation.sessionId);
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setSyncPlayInviteBusy(false);
+    }
+  }, [incomingSyncPlayInvitation, syncPlay.decline]);
   const openSettings = useCallback(() => navigate('/settings', {
     state: { returnTo: location.pathname.startsWith('/settings') ? '/' : location.pathname }
   }), [location.pathname, navigate]);
@@ -462,7 +491,8 @@ export default function AuthenticatedApp() {
     theme,
     setTheme,
     openSettings,
-    callControls
+    callControls,
+    syncPlay
   }), [
     conversation,
     conversations,
@@ -477,7 +507,8 @@ export default function AuthenticatedApp() {
     activeConversationId,
     theme,
     openSettings,
-    callControls
+    callControls,
+    syncPlay
   ]);
 
   return (
@@ -490,6 +521,13 @@ export default function AuthenticatedApp() {
       </div>
       <InstallPrompt />
       <NotificationOnboarding userId={String(user._id)} />
+      <SyncPlayInvitationDialog
+        invitation={callControls.call ? null : incomingSyncPlayInvitation}
+        inviterName={invitationConversation?.otherUser?.displayName ?? 'Your contact'}
+        busy={syncPlayInviteBusy}
+        onAccept={handleAcceptSyncPlayInvitation}
+        onDecline={handleDeclineSyncPlayInvitation}
+      />
       {callControls.call && <CallOverlay
         call={callControls.call}
         localStream={callControls.localStream}

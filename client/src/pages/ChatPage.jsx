@@ -1,14 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Camera, Check, CheckCheck, Headphones, MessageCircle, Mic, MoreHorizontal, Music,
-  Pause, Phone, PhoneCall, Play, Plus, Reply, Send, SkipBack, SkipForward, Smile, Video, Wifi, WifiOff, X
+  ArrowDown, ArrowLeft, ArrowUp, Camera, Check, CheckCheck, Headphones, MessageCircle, Mic, MoreHorizontal,
+  Phone, PhoneCall, Plus, Reply, Send, Smile, Video, Wifi, WifiOff, X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ContextMenu, { getMenuPosition } from '../components/ContextMenu';
 import ProfilePhotoViewer from '../components/ProfilePhotoViewer';
+import SyncPlayPanel from '../components/SyncPlayPanel';
 import { useAuth } from '../context/AuthContext';
 import { useAuthenticatedApp } from '../context/AuthenticatedAppContext';
 import { api } from '../services/api';
@@ -114,7 +115,8 @@ export default function ChatPage() {
     updateLatestMessage,
     refreshConversation,
     markConversationRead,
-    callControls
+    callControls,
+    syncPlay
   } = useAuthenticatedApp();
   const { conversationId } = useParams();
   const navigate = useNavigate();
@@ -940,7 +942,7 @@ export default function ChatPage() {
             <div className={`connection-status ${connected ? 'is-connected' : ''}`} title={connected ? 'Connected' : 'Reconnecting'}>
               {connected ? <Wifi size={15} /> : <WifiOff size={15} />}<span>{connected ? 'Connected' : 'Offline'}</span>
             </div>
-            <button type="button" className={`syncplay-trigger ${syncPlayOpen ? 'is-open' : ''}`} aria-label={syncPlayOpen ? 'Close SyncPlay preview' : 'Open SyncPlay preview'} aria-expanded={syncPlayOpen} aria-controls="chat-syncplay-preview" onClick={() => setSyncPlayOpen((open) => !open)}>
+            <button type="button" className={`syncplay-trigger ${syncPlayOpen ? 'is-open' : ''}`} aria-label={syncPlayOpen ? 'Close SyncPlay' : 'Open SyncPlay'} aria-expanded={syncPlayOpen} aria-controls="chat-syncplay-panel" onClick={() => setSyncPlayOpen((open) => !open)}>
               <Headphones size={17} /><span>Listen together</span>
             </button>
             <button type="button" className="icon-button call-header-button" aria-label="Start audio call" title="Start audio call" onClick={() => callControls.startCall('audio')} disabled={!connected || Boolean(callControls.call) || !partner}><Phone size={17} /></button>
@@ -949,22 +951,14 @@ export default function ChatPage() {
           </div>
         </header>
 
-        {syncPlayOpen && <section id="chat-syncplay-preview" className="syncplay-chat-preview" aria-label="TwoTalk SyncPlay preview">
-          <div className="syncplay-artwork-placeholder" aria-hidden="true"><Music size={28} /><span>ARTWORK PREVIEW</span></div>
-          <div className="syncplay-chat-copy">
-            <span className="settings-kicker">TWO TALK · LISTEN TOGETHER</span>
-            <strong>TwoTalk SyncPlay</strong>
-            <p>Shared listening is a future feature. Nothing is playing or connected.</p>
-            <span className="syncplay-coming-soon"><Headphones size={14} /> Playback unavailable</span>
-          </div>
-          <div className="syncplay-chat-controls" aria-label="Disabled music controls">
-            <button type="button" aria-label="Previous track unavailable" disabled><SkipBack size={17} /></button>
-            <button type="button" aria-label="Playback unavailable" disabled><Play size={18} /></button>
-            <button type="button" aria-label="Pause unavailable" disabled><Pause size={17} /></button>
-            <button type="button" aria-label="Next track unavailable" disabled><SkipForward size={17} /></button>
-          </div>
-          <button type="button" className="syncplay-close" aria-label="Close SyncPlay preview" onClick={() => setSyncPlayOpen(false)}><X size={17} /></button>
-        </section>}
+        {syncPlayOpen && <SyncPlayPanel
+          conversationId={conversationId}
+          partner={partner}
+          userId={String(user._id)}
+          connected={connected}
+          syncPlay={syncPlay}
+          onClose={() => setSyncPlayOpen(false)}
+        />}
 
         <div className="conversation-caption"><span className="caption-line" /><span>YOUR PRIVATE SPACE</span><span className="caption-line" /></div>
         {!connected && <div className="offline-banner"><WifiOff size={14} /> Reconnecting — messages will send when you’re back online.</div>}

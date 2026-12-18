@@ -16,6 +16,7 @@ import {
 import { socketUserIsAllowed } from '../middleware/auth.js';
 import { isTrustedOrigin } from '../utils/origins.js';
 import { registerCallHandlers, terminateCallForUser } from './calls.js';
+import { registerSyncPlayHandlers } from './syncPlay.js';
 import {
   registerActiveDeviceSocket,
   removeActiveDeviceSocket,
@@ -334,6 +335,12 @@ export function initializeSockets(httpServer) {
         socket,
         user,
         isUserConnected,
+        getActiveConversation: () => socket.data.activeConversation
+      });
+      registerSyncPlayHandlers({
+        io,
+        socket,
+        user,
         getActiveConversation: () => socket.data.activeConversation
       });
 
