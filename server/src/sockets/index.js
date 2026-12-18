@@ -6,7 +6,7 @@ import { User } from '../models/User.js';
 import { Conversation } from '../models/Conversation.js';
 import { Message } from '../models/Message.js';
 import { assertConversationAccess } from '../services/conversation.js';
-import { createMessage, serializeMessage } from '../services/messages.js';
+import { assertReplyTarget, createMessage, serializeMessageWithReply } from '../services/messages.js';
 import { isMessageVisibleToUser, visibleMessagesFilter } from '../services/messageVisibility.js';
 import { socketUserIsAllowed } from '../middleware/auth.js';
 import { isTrustedOrigin } from '../utils/origins.js';
@@ -35,6 +35,7 @@ export const sendSchema = z.object({
   conversationId: z.string().regex(objectIdPattern),
   type: z.literal('text').default('text'),
   text: z.string().trim().min(1).max(5000),
+  replyTo: z.string().regex(objectIdPattern).optional(),
   clientMessageId: z.string().min(1).max(100)
 }).strict();
 
@@ -244,6 +245,7 @@ export function initializeSockets(httpServer) {
             return;
           }
           const conversation = await assertConversationAccess(input.conversationId, user._id);
+          const replyTarget = await assertReplyTarget(conversation, user._id, input.replyTo);
           socket.data.lastMessageAt = Date.now();
           const recipientId = conversation.participants.find((id) => String(id) !== userId);
           const recipientConnected = isUserConnected(recipientId);
@@ -252,6 +254,7 @@ export function initializeSockets(httpServer) {
             senderId: user._id,
             type: 'text',
             text: input.text,
+            replyTo: replyTarget?._id ?? null,
             clientMessageId: input.clientMessageId,
             status: recipientConnected ? 'delivered' : 'sent'
           });
@@ -261,10 +264,10 @@ export function initializeSockets(httpServer) {
             acknowledge(callback, { error: 'This message is no longer available.' });
             return;
           }
-          const serialized = serializeMessage(message);
+          const serialized = await serializeMessageWithReply(message, user._id, currentConversation);
           emitToUser(user._id, 'message_sent', serialized);
           if (isMessageVisibleToUser(message, currentConversation, recipientId)) {
-            emitToUser(recipientId, 'receive_message', serialized);
+            emitToUser(recipientId, 'receive_message', await serializeMessageWithReply(message, recipientId, currentConversation));
           }
           acknowledge(callback, { message: serialized });
           if (recipientConnected) {

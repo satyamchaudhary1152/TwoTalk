@@ -8,7 +8,7 @@ TwoTalk is a private real-time messaging application for registered users. It su
 - Login accepts a username or phone number and password. Legacy email login remains supported.
 - Authenticated users can search for other users and hold separate private one-to-one conversations. The two configured legacy accounts and their existing conversation history remain supported.
 - Password hashing, HTTP-only JWT cookie, authenticated REST requests and sockets, CORS allowlisting, Helmet, and rate limits for login and upload.
-- Persisted text and image messages, chronological history with cursor pagination, idempotency IDs, delivery/read state, typing state, online presence, and per-message reactions.
+- Persisted text and image messages with swipe/context-menu replies and quoted-message navigation, author-only text editing, chronological history with cursor pagination, idempotency IDs, delivery/read state, typing state, online presence, and per-message reactions.
 - Per-user message hiding, per-user conversation-history clearing, Delete for Both, and clear-all-for-me use persistent visibility markers; cleared history stays hidden while later messages can start a fresh visible history. Cloudinary assets are retained rather than deleted during message removal.
 - One-to-one audio and video calls using WebRTC for media and the authenticated Socket.IO connection for signaling; call history stores metadata only, never audio or video.
 - Incoming/outgoing call states, accept/decline, timeout/busy handling, call duration, mute/camera controls, mobile camera switching where supported, and media cleanup on disconnect.

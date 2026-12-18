@@ -1,7 +1,7 @@
 import { Conversation } from '../models/Conversation.js';
 import { Message } from '../models/Message.js';
 import { User } from '../models/User.js';
-import { serializeMessage } from './messages.js';
+import { serializeMessageWithReply } from './messages.js';
 import { getMessageHistoryCutoff, getUserHistoryCutoff, visibleMessagesFilter } from './messageVisibility.js';
 
 export async function serializeConversationSummary(conversation, userId) {
@@ -31,7 +31,7 @@ export async function serializeConversationSummary(conversation, userId) {
       isOnline: account.isOnline,
       lastSeen: account.lastSeen
     },
-    lastMessage: lastMessage ? serializeMessage(lastMessage) : null,
+    lastMessage: lastMessage ? await serializeMessageWithReply(lastMessage, userId, conversation) : null,
     lastMessageAt: lastMessage?.createdAt ?? null,
     unreadCount,
     historyCutoffAt: getMessageHistoryCutoff(conversation, userId),

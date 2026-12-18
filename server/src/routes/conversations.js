@@ -10,7 +10,7 @@ import {
 } from '../services/conversation.js';
 import { listConversationSummaries, serializeConversationSummary } from '../services/conversationSummaries.js';
 import { Message } from '../models/Message.js';
-import { serializeMessage } from '../services/messages.js';
+import { populateReplyTargets, serializeMessageWithReply } from '../services/messages.js';
 import {
   visibleMessagesFilter
 } from '../services/messageVisibility.js';
@@ -132,8 +132,11 @@ router.get('/:id/messages', async (req, res, next) => {
     }
 
     const descending = await Message.find(filter).sort({ createdAt: -1, _id: -1 }).limit(query.limit);
+    await populateReplyTargets(descending);
     res.json({
-      messages: descending.reverse().map(serializeMessage),
+      messages: await Promise.all(descending.reverse().map((message) => (
+        serializeMessageWithReply(message, req.user._id, conversation)
+      ))),
       hasMore: descending.length === query.limit,
       nextCursor: descending.length ? String(descending[0]._id) : null
     });

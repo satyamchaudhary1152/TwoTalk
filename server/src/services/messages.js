@@ -1,7 +1,7 @@
 import { Message } from '../models/Message.js';
 import { Conversation } from '../models/Conversation.js';
 import { nextMessageCreatedAt } from './conversation.js';
-import { visibleMessagesFilter } from './messageVisibility.js';
+import { isMessageVisibleToUser, visibleMessagesFilter } from './messageVisibility.js';
 import { enqueuePrivateMessageNotification } from './pushNotifications.js';
 
 async function queueMessageNotification(message, conversation) {
@@ -47,7 +47,16 @@ async function updateConversationLatest(conversation, message) {
   });
 }
 
-export async function createMessage({ conversation, senderId, type, text = '', image = null, clientMessageId, status = 'sent' }) {
+export async function createMessage({
+  conversation,
+  senderId,
+  type,
+  text = '',
+  image = null,
+  replyTo = null,
+  clientMessageId,
+  status = 'sent'
+}) {
   const existing = await Message.findOne({ senderId, clientMessageId });
   if (existing) {
     if (String(existing.conversationId) === String(conversation._id)) {
@@ -62,6 +71,7 @@ export async function createMessage({ conversation, senderId, type, text = '', i
     message = await Message.create({
       conversationId: conversation._id,
       senderId,
+      replyTo,
       createdAt,
       type,
       text,
@@ -83,6 +93,48 @@ export async function createMessage({ conversation, senderId, type, text = '', i
   await updateConversationLatest(conversation, message);
   await queueMessageNotification(message, conversation);
   return message;
+}
+
+export async function assertReplyTarget(conversation, userId, replyToId) {
+  if (!replyToId) return null;
+  const target = await Message.findOne({
+    ...visibleMessagesFilter(conversation, userId),
+    _id: replyToId
+  }).select('_id type');
+  if (!target) {
+    throw Object.assign(new Error('Reply target is no longer available.'), { status: 404 });
+  }
+  if (target.type === 'call') {
+    throw Object.assign(new Error('Call records cannot be replied to.'), { status: 400 });
+  }
+  return target;
+}
+
+export async function populateReplyTargets(messages) {
+  return Message.populate(messages, {
+    path: 'replyTo',
+    select: 'senderId type text deletedForBothAt hiddenFor createdAt conversationId'
+  });
+}
+
+export async function serializeMessageWithReply(message, userId = null, conversation = null) {
+  const replyToId = message?.replyTo
+    ? String(message.replyTo._id ?? message.replyTo)
+    : null;
+  if (message?.replyTo && !(typeof message.replyTo === 'object' && message.replyTo.type)) {
+    await populateReplyTargets(message);
+  }
+  const serialized = serializeMessage(message);
+  if (replyToId && !message.replyTo) {
+    serialized.replyTo = { _id: replyToId, deleted: true };
+  } else if (replyToId && (
+    (message.replyTo?.conversationId
+      && String(message.replyTo.conversationId) !== String(message.conversationId))
+    || (userId && conversation && !isMessageVisibleToUser(message.replyTo, conversation, userId))
+  )) {
+    serialized.replyTo = { _id: replyToId, deleted: true };
+  }
+  return serialized;
 }
 
 export async function createCallMessage({ conversation, call, status }) {
@@ -128,12 +180,27 @@ export async function refreshConversationLatest(conversationId, deletedMessageId
 }
 
 export function serializeMessage(message) {
+  const replyTarget = message.replyTo;
+  const populatedReplyTarget = replyTarget && typeof replyTarget === 'object' && replyTarget.type
+    ? replyTarget
+    : null;
   return {
     _id: String(message._id),
     conversationId: String(message.conversationId),
     senderId: String(message.senderId),
+    replyTo: replyTarget ? {
+      _id: String(populatedReplyTarget?._id ?? replyTarget),
+      ...(populatedReplyTarget ? {
+        senderId: String(populatedReplyTarget.senderId),
+        type: populatedReplyTarget.type,
+        text: populatedReplyTarget.text,
+        deleted: Boolean(populatedReplyTarget.deletedForBothAt)
+      } : {})
+    } : null,
     type: message.type,
     text: message.text,
+    isEdited: Boolean(message.isEdited),
+    editedAt: message.editedAt ?? null,
     imageUrl: message.imageUrl,
     callId: message.callId,
     callType: message.callType,

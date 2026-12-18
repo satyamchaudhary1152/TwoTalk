@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowDown, ArrowLeft, ArrowUp, Camera, Check, CheckCheck, MessageCircle, Mic, MoreHorizontal, Phone,
-  PhoneCall, Plus, Send, Smile, Video, Wifi, WifiOff, X
+  PhoneCall, Plus, Reply, Send, Smile, Video, Wifi, WifiOff, X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
@@ -55,6 +55,13 @@ function callLogLabel(message) {
   if (message.callStatus === 'cancelled') return 'Call cancelled';
   const duration = Number(message.durationSeconds) || 0;
   return duration ? `${type} call · ${Math.floor(duration / 60).toString().padStart(2, '0')}:${(duration % 60).toString().padStart(2, '0')}` : `${type} call`;
+}
+
+function replyMessageLabel(message) {
+  if (!message || message.deleted) return 'This message was deleted';
+  if (message.type === 'image') return message.text?.trim() ? `Photo · ${message.text}` : 'Photo';
+  if (message.type === 'call') return callLogLabel(message);
+  return message.text || 'Message';
 }
 
 function emojiMessageClass(text) {
@@ -112,6 +119,10 @@ export default function ChatPage() {
   const conversationIsValid = String(conversation?._id ?? '') === conversationId;
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
+  const [replyTarget, setReplyTarget] = useState(null);
+  const [editingMessage, setEditingMessage] = useState(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [swipeGesture, setSwipeGesture] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -134,11 +145,15 @@ export default function ChatPage() {
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
   const textRef = useRef(null);
+  const pointerGesture = useRef(null);
+  const suppressNextClick = useRef(false);
+  const previousDraft = useRef('');
+  const messageElements = useRef(new Map());
+  const pendingMessageNavigation = useRef(null);
   const typingTimer = useRef(null);
   const previousScroll = useRef(null);
   const longPressTimer = useRef(null);
   const longPressTriggered = useRef(false);
-  const touchOrigin = useRef(null);
   const hiddenMessageIds = useRef(new Set());
   const historyCutoffRef = useRef(conversation?.historyCutoffAt ?? null);
   historyCutoffRef.current = conversation?.historyCutoffAt ?? historyCutoffRef.current;
@@ -152,6 +167,12 @@ export default function ChatPage() {
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  useEffect(() => {
+    setReplyTarget(null);
+    setEditingMessage(null);
+    setText('');
+  }, [conversationId]);
 
   useEffect(() => () => {
     if (imagePreview?.url.startsWith('blob:')) URL.revokeObjectURL(imagePreview.url);
@@ -256,6 +277,22 @@ export default function ChatPage() {
       if (String(updated.conversationId) !== conversationId) return;
       setMessages((list) => sortAndMerge(list, [updated]));
     };
+    const onMessageEdited = (updated) => {
+      if (String(updated.conversationId) !== conversationId) return;
+      setMessages((list) => list.map((message) => {
+        if (message._id === updated._id) return { ...message, ...updated };
+        if (String(message.replyTo?._id) === String(updated._id)) {
+          return {
+            ...message,
+            replyTo: { ...message.replyTo, type: updated.type, text: updated.text, deleted: false }
+          };
+        }
+        return message;
+      }));
+      setReplyTarget((target) => target?._id === updated._id
+        ? { ...target, text: updated.text, type: updated.type }
+        : target);
+    };
     const onCallLog = (message) => {
       if (String(message.conversationId) !== conversationId) return;
       if (historyCutoffRef.current && new Date(message.createdAt) <= new Date(historyCutoffRef.current)) return;
@@ -264,12 +301,23 @@ export default function ChatPage() {
     const onMessageHiddenForUser = ({ conversationId: eventConversationId, messageId, userId: affectedUserId }) => {
       if (affectedUserId !== user._id || String(eventConversationId) !== conversationId) return;
       hiddenMessageIds.current.add(messageId);
-      setMessages((list) => list.filter((message) => message._id !== messageId));
+      setMessages((list) => list
+        .map((message) => String(message.replyTo?._id) === String(messageId)
+          ? { ...message, replyTo: { ...message.replyTo, deleted: true, text: '' } }
+          : message)
+        .filter((message) => message._id !== messageId));
+      setReplyTarget((target) => String(target?._id) === String(messageId) ? null : target);
     };
     const onMessageDeletedForBoth = ({ conversationId: eventConversationId, messageId }) => {
       if (String(eventConversationId) !== conversationId) return;
       hiddenMessageIds.current.add(messageId);
-      setMessages((list) => list.filter((message) => message._id !== messageId));
+      setMessages((list) => list
+        .map((message) => String(message.replyTo?._id) === String(messageId)
+          ? { ...message, replyTo: { ...message.replyTo, deleted: true, text: '' } }
+          : message)
+        .filter((message) => message._id !== messageId));
+      setReplyTarget((target) => String(target?._id) === String(messageId) ? null : target);
+      setEditingMessage((target) => target?.id === messageId ? null : target);
     };
     const onConversationHistoryHidden = ({ conversationId: eventConversationId, userId: affectedUserId, cutoffAt }) => {
       if (affectedUserId !== user._id || String(eventConversationId) !== conversationId) return;
@@ -301,6 +349,7 @@ export default function ChatPage() {
     connection.on('message_read', onMessageRead);
     connection.on('conversation_read', onConversationRead);
     connection.on('message_reaction', onMessageReaction);
+    connection.on('message_edited', onMessageEdited);
     connection.on('call:log', onCallLog);
     connection.on('message_hidden_for_user', onMessageHiddenForUser);
     connection.on('message_deleted_for_both', onMessageDeletedForBoth);
@@ -316,6 +365,7 @@ export default function ChatPage() {
       connection.off('message_read', onMessageRead);
       connection.off('conversation_read', onConversationRead);
       connection.off('message_reaction', onMessageReaction);
+      connection.off('message_edited', onMessageEdited);
       connection.off('call:log', onCallLog);
       connection.off('message_hidden_for_user', onMessageHiddenForUser);
       connection.off('message_deleted_for_both', onMessageDeletedForBoth);
@@ -332,6 +382,15 @@ export default function ChatPage() {
       const { height, top } = previousScroll.current;
       scrollRef.current.scrollTop = top + scrollRef.current.scrollHeight - height;
       previousScroll.current = null;
+    }
+    const targetId = pendingMessageNavigation.current;
+    const target = targetId ? messageElements.current.get(targetId) : null;
+    if (target) {
+      pendingMessageNavigation.current = null;
+      target.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'center'
+      });
     }
   }, [messages]);
 
@@ -368,6 +427,59 @@ export default function ChatPage() {
     }
   }
 
+  async function navigateToOriginal(messageId) {
+    const loadedElement = messageElements.current.get(messageId);
+    if (loadedElement) {
+      loadedElement.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'center'
+      });
+      return;
+    }
+    if (messagesRef.current.some((message) => message._id === messageId)) {
+      pendingMessageNavigation.current = messageId;
+      requestAnimationFrame(() => {
+        const target = messageElements.current.get(messageId);
+        if (target) {
+          pendingMessageNavigation.current = null;
+          target.scrollIntoView({
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+            block: 'center'
+          });
+        }
+      });
+      return;
+    }
+
+    let nextCursor = cursor;
+    let more = hasMore;
+    const olderMessages = [];
+    try {
+      while (more && nextCursor
+        && !messagesRef.current.some((message) => message._id === messageId)
+        && !olderMessages.some((message) => message._id === messageId)) {
+        const page = await api.get(`/conversations/${conversationId}/messages?limit=40&before=${encodeURIComponent(nextCursor)}`);
+        olderMessages.push(...page.messages.filter((message) => (
+          !hiddenMessageIds.current.has(message._id)
+          && (!historyCutoffRef.current || new Date(message.createdAt) > new Date(historyCutoffRef.current))
+        )));
+        nextCursor = page.nextCursor;
+        more = page.hasMore;
+      }
+      setCursor(nextCursor);
+      setHasMore(more);
+      if (!messagesRef.current.some((message) => message._id === messageId)
+        && !olderMessages.some((message) => message._id === messageId)) {
+        toast('That original message is no longer available.');
+        return;
+      }
+      pendingMessageNavigation.current = messageId;
+      setMessages((list) => sortAndMerge(list, olderMessages));
+    } catch (error) {
+      toast.error(error.message);
+    }
+  }
+
   function handleScroll() {
     const element = scrollRef.current;
     if (!element) return;
@@ -388,16 +500,92 @@ export default function ChatPage() {
     }
   }
 
+  function chooseReplyTarget(message) {
+    if (!message?._id || message.pending || message.type === 'call') return;
+    setEditingMessage(null);
+    updateTyping('');
+    setReplyTarget(message);
+    textRef.current?.focus({ preventScroll: true });
+  }
+
+  function beginEdit(message) {
+    if (!message?._id || message.senderId !== user._id || message.type !== 'text' || message.deletedForBothAt) return;
+    previousDraft.current = text;
+    setReplyTarget(null);
+    setEditingMessage({ id: message._id });
+    setText(message.text);
+    setActionMenu(null);
+    requestAnimationFrame(() => {
+      if (textRef.current) {
+        textRef.current.style.height = 'auto';
+        textRef.current.style.height = `${Math.min(textRef.current.scrollHeight, 132)}px`;
+        textRef.current.focus({ preventScroll: true });
+        textRef.current.setSelectionRange(message.text.length, message.text.length);
+      }
+    });
+  }
+
+  function cancelEdit() {
+    setEditingMessage(null);
+    setReplyTarget(null);
+    updateTyping(previousDraft.current);
+    previousDraft.current = '';
+    if (textRef.current) textRef.current.style.height = 'auto';
+  }
+
+  async function saveEditedMessage(event) {
+    event?.preventDefault();
+    if (!editingMessage || editSaving || !text.trim() || !connected) return;
+    setEditSaving(true);
+    try {
+      const { message: updated } = await api.patch(`/messages/${editingMessage.id}`, { text: text.trim() });
+      setMessages((list) => list.map((message) => {
+        if (message._id === updated._id) return { ...message, ...updated };
+        if (String(message.replyTo?._id) === String(updated._id)) {
+          return {
+            ...message,
+            replyTo: { ...message.replyTo, type: updated.type, text: updated.text, deleted: false }
+          };
+        }
+        return message;
+      }));
+      setEditingMessage(null);
+      setText('');
+      previousDraft.current = '';
+      socket?.emit('typing_stop');
+      clearTimeout(typingTimer.current);
+      textRef.current?.focus({ preventScroll: true });
+      if (textRef.current) textRef.current.style.height = 'auto';
+      toast.success('Message updated');
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
   function sendText(event) {
     event?.preventDefault();
+    if (editingMessage) {
+      saveEditedMessage(event);
+      return;
+    }
     const messageText = text.trim();
     if (!messageText || !socket || !connected) return;
     const clientMessageId = crypto.randomUUID();
+    const replyToId = replyTarget?._id;
     const optimistic = {
       clientMessageId,
       senderId: user._id,
       type: 'text',
       text: messageText,
+      replyTo: replyTarget ? {
+        _id: replyTarget._id,
+        senderId: replyTarget.senderId,
+        type: replyTarget.type,
+        text: replyTarget.text,
+        deleted: false
+      } : null,
       animateEmoji: Boolean(emojiMessageClass(messageText)),
       status: 'sent',
       reactions: [],
@@ -406,16 +594,17 @@ export default function ChatPage() {
     };
     setMessages((list) => sortAndMerge(list, [optimistic]));
     setText('');
+    setReplyTarget(null);
     textRef.current?.focus({ preventScroll: true });
     if (textRef.current) textRef.current.style.height = 'auto';
     setEmojiOpen(false);
     socket.emit('typing_stop');
     clearTimeout(typingTimer.current);
     requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
-    transmitText(messageText, clientMessageId);
+    transmitText(messageText, clientMessageId, replyToId);
   }
 
-  function transmitText(messageText, clientMessageId) {
+  function transmitText(messageText, clientMessageId, replyToId = null) {
     if (!socket?.connected) {
       setMessages((list) => list.map((message) => message.clientMessageId === clientMessageId
         ? { ...message, pending: false, failed: true }
@@ -427,6 +616,7 @@ export default function ChatPage() {
       conversationId,
       type: 'text',
       text: messageText,
+      ...(replyToId ? { replyTo: replyToId } : {}),
       clientMessageId
     }, (timeoutError, result) => {
       if (timeoutError || result?.error) {
@@ -449,7 +639,7 @@ export default function ChatPage() {
     setMessages((list) => list.map((item) => item.clientMessageId === message.clientMessageId
       ? { ...item, pending: true, failed: false }
       : item));
-    transmitText(message.text, message.clientMessageId);
+    transmitText(message.text, message.clientMessageId, message.replyTo?._id);
   }
 
   async function sendImage() {
@@ -460,6 +650,7 @@ export default function ChatPage() {
       const result = await api.post('/messages', {
         conversationId,
         type: 'image',
+        ...(replyTarget?._id ? { replyTo: replyTarget._id } : {}),
         imageUrl: image.url,
         imagePublicId: image.publicId,
         clientMessageId: crypto.randomUUID()
@@ -467,6 +658,7 @@ export default function ChatPage() {
       setMessages((list) => sortAndMerge(list, [result.message]));
       updateLatestMessage(result.message);
       setImagePreview(null);
+      setReplyTarget(null);
       toast.success('Photo sent');
       requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
     } catch (error) {
@@ -511,9 +703,11 @@ export default function ChatPage() {
 
   function openMessageMenu(message, x, y) {
     if (!message._id || message.pending) return;
+    const itemCount = 2 + (message.type !== 'call' ? 1 : 0)
+      + (message.type === 'text' && message.senderId === user._id ? 1 : 0);
     setActionMenu({
       messageId: message._id,
-      position: getMenuPosition(x, y, 2)
+      position: getMenuPosition(x, y, itemCount)
     });
   }
 
@@ -523,39 +717,77 @@ export default function ChatPage() {
     openMessageMenu(message, event.clientX, event.clientY);
   }
 
-  function onMessageTouchStart(message, event) {
+  function onMessagePointerDown(message, event) {
     longPressTriggered.current = false;
-    if (!message._id || message.pending
-      || event.target.closest('.message-tools, .message-menu-toggle, .mobile-reaction-toggle, .reaction-list, .message-meta button')) return;
-    const touch = event.touches[0];
-    if (!touch) return;
-    touchOrigin.current = { x: touch.clientX, y: touch.clientY };
-    longPressTimer.current = setTimeout(() => {
-      longPressTriggered.current = true;
-      setReactionTarget(message.clientMessageId ?? message._id);
-      window.navigator.vibrate?.(18);
-    }, 550);
+    if (!message._id || message.pending || message.type === 'call'
+      || (event.pointerType === 'mouse' && event.button !== 0)
+      || event.target.closest('.message-tools, .message-menu-toggle, .mobile-reaction-toggle, .reaction-list, .message-meta button, .reply-quote')) return;
+    pointerGesture.current = {
+      pointerId: event.pointerId,
+      message,
+      x: event.clientX,
+      y: event.clientY,
+      offset: 0
+    };
+    if (event.pointerType === 'touch') {
+      longPressTimer.current = setTimeout(() => {
+        longPressTriggered.current = true;
+        setReactionTarget(message.clientMessageId ?? message._id);
+        window.navigator.vibrate?.(18);
+      }, 550);
+    }
   }
 
-  function onMessageTouchMove(event) {
-    const touch = event.touches[0];
-    if (!touch || !touchOrigin.current) {
+  function onMessagePointerMove(event) {
+    const gesture = pointerGesture.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const deltaX = event.clientX - gesture.x;
+    const deltaY = event.clientY - gesture.y;
+    if (Math.abs(deltaY) > 12 && Math.abs(deltaY) > Math.abs(deltaX)) {
       clearTimeout(longPressTimer.current);
+      pointerGesture.current = null;
+      setSwipeGesture(null);
       return;
     }
-    if (Math.abs(touch.clientX - touchOrigin.current.x) > 10
-      || Math.abs(touch.clientY - touchOrigin.current.y) > 10) {
+    if (deltaX < -8) {
       clearTimeout(longPressTimer.current);
-      touchOrigin.current = null;
+      pointerGesture.current = null;
+      setSwipeGesture(null);
+      return;
+    }
+    if (deltaX > 8 && deltaX > Math.abs(deltaY)) {
+      clearTimeout(longPressTimer.current);
+      gesture.offset = deltaX;
+      setSwipeGesture({ messageId: gesture.message._id, offset: Math.min(deltaX, 76) });
+      if (event.cancelable) event.preventDefault();
     }
   }
 
-  function onMessageTouchEnd() {
+  function onMessagePointerEnd(event) {
+    const gesture = pointerGesture.current;
+    if (gesture && gesture.pointerId === event.pointerId && gesture.offset > 8) {
+      suppressNextClick.current = true;
+      setTimeout(() => { suppressNextClick.current = false; }, 0);
+      if (gesture.offset >= 64) chooseReplyTarget(gesture.message);
+    }
     clearTimeout(longPressTimer.current);
-    touchOrigin.current = null;
+    pointerGesture.current = null;
+    setSwipeGesture(null);
+  }
+
+  function onMessagePointerCancel() {
+    clearTimeout(longPressTimer.current);
+    pointerGesture.current = null;
+    setSwipeGesture(null);
   }
 
   function onMessageClick(event) {
+    if (suppressNextClick.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      suppressNextClick.current = false;
+      return;
+    }
     if (!longPressTriggered.current) return;
     event.preventDefault();
     event.stopPropagation();
@@ -568,7 +800,13 @@ export default function ChatPage() {
     try {
       await api.delete(`/messages/${confirmation.messageId}`, { scope: confirmation.scope });
       hiddenMessageIds.current.add(confirmation.messageId);
-      setMessages((list) => list.filter((message) => message._id !== confirmation.messageId));
+      setMessages((list) => list
+        .map((message) => confirmation.scope === 'both'
+          && String(message.replyTo?._id) === String(confirmation.messageId)
+          ? { ...message, replyTo: { ...message.replyTo, deleted: true, text: '' } }
+          : message)
+        .filter((message) => message._id !== confirmation.messageId));
+      setReplyTarget((target) => String(target?._id) === String(confirmation.messageId) ? null : target);
       setConfirmation(null);
       toast.success(confirmation.scope === 'both' ? 'Message deleted for both of you' : 'Message deleted for you');
       refreshConversation().catch((error) => toast.error(`Message deleted, but the conversation preview could not refresh: ${error.message}`));
@@ -579,7 +817,16 @@ export default function ChatPage() {
     }
   }
 
+  const selectedMenuMessage = messages.find((message) => message._id === actionMenu?.messageId);
   const messageMenuItems = [
+    ...(selectedMenuMessage && selectedMenuMessage.type !== 'call' ? [{
+      label: 'Reply',
+      onSelect: () => chooseReplyTarget(selectedMenuMessage)
+    }] : []),
+    ...(selectedMenuMessage?.type === 'text' && selectedMenuMessage.senderId === user._id ? [{
+      label: 'Edit',
+      onSelect: () => beginEdit(selectedMenuMessage)
+    }] : []),
     { label: 'Delete for me', danger: true, onSelect: () => setConfirmation({ messageId: actionMenu?.messageId, scope: 'me' }) },
     { label: 'Delete for both', danger: true, onSelect: () => setConfirmation({ messageId: actionMenu?.messageId, scope: 'both' }) }
   ];
@@ -680,14 +927,22 @@ export default function ChatPage() {
                     <div className={`message-row ${own ? 'message-own' : 'message-theirs'}`}>
                       {!own && <Avatar user={partner} size="xs" className="message-avatar" />}
                       <article
+                        ref={(element) => {
+                          if (!message._id) return;
+                          if (element) messageElements.current.set(message._id, element);
+                          else messageElements.current.delete(message._id);
+                        }}
+                        data-message-id={message._id}
                         className={`message-bubble ${own ? 'bubble-own' : 'bubble-theirs'} ${message.pending ? 'bubble-pending' : ''} ${reactionTarget === messageKey ? 'message-actions-open' : ''}`}
+                        style={swipeGesture?.messageId === message._id ? { transform: `translateX(${swipeGesture.offset}px)` } : undefined}
                         onContextMenu={(event) => onMessageContextMenu(message, event)}
-                        onTouchStart={(event) => onMessageTouchStart(message, event)}
-                        onTouchMove={onMessageTouchMove}
-                        onTouchEnd={onMessageTouchEnd}
-                        onTouchCancel={onMessageTouchEnd}
-                        onClick={onMessageClick}
+                        onPointerDown={(event) => onMessagePointerDown(message, event)}
+                        onPointerMove={onMessagePointerMove}
+                        onPointerUp={onMessagePointerEnd}
+                        onPointerCancel={onMessagePointerCancel}
+                        onClickCapture={onMessageClick}
                       >
+                        {swipeGesture?.messageId === message._id && <span className="reply-swipe-indicator" style={{ opacity: Math.min(swipeGesture.offset / 64, 1) }}><Reply size={17} /></span>}
                         {message._id && message.type !== 'call' && <>
                           <div className={`message-tools ${reactionTarget === messageKey ? 'reaction-tools-open' : ''}`}>
                             {QUICK_REACTIONS.map((emoji) => <button key={emoji} aria-label={`React with ${emoji}`} onClick={() => { setReaction(message, emoji); setReactionTarget(null); }}>{emoji}</button>)}
@@ -707,6 +962,20 @@ export default function ChatPage() {
                             openMessageMenu(message, rect.right, rect.bottom);
                           }}
                         ><MoreHorizontal size={17} /></button>}
+                        {message.replyTo && <button
+                          type="button"
+                          className={`reply-quote ${message.replyTo.deleted ? 'reply-quote-deleted' : ''}`}
+                          aria-label={message.replyTo.deleted ? 'Original message was deleted' : 'Go to replied message'}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            if (!message.replyTo.deleted) navigateToOriginal(message.replyTo._id);
+                          }}
+                        >
+                          <strong>{message.replyTo.deleted
+                            ? 'Deleted message'
+                            : message.replyTo.senderId === user._id ? (user.displayName ?? 'You') : (partner?.displayName ?? 'Them')}</strong>
+                          <span>{replyMessageLabel(message.replyTo)}</span>
+                        </button>}
                         {message.type === 'call'
                           ? <div className="call-log-content">
                             <span className={`call-log-icon ${message.callStatus === 'missed' || message.callStatus === 'failed' ? 'call-log-missed' : ''}`}>
@@ -721,7 +990,7 @@ export default function ChatPage() {
                             : message.text}</p>}
                         {message.text && message.type === 'image' && <p className="image-caption">{message.text}</p>}
                         {reactionSummary.length > 0 && <div className="reaction-list">{reactionSummary.map((reaction) => <button key={`${reaction.emoji}-${reaction.count}`} className={myReaction === reaction.emoji ? 'reaction-selected' : ''} aria-pressed={myReaction === reaction.emoji} aria-label={`React with ${reaction.emoji}, ${reaction.count} ${reaction.count === 1 ? 'reaction' : 'reactions'}`} onClick={() => setReaction(message, reaction.emoji)}><span className="reaction-emoji">{reaction.emoji}</span><span>{reaction.count}</span></button>)}</div>}
-                        <div className={`message-meta ${own ? 'meta-own' : ''}`}><time>{timeLabel(message.createdAt)}</time>{own && (message.pending ? <span className="receipt-pending">Sending…</span> : message.failed ? <button className="message-retry" onClick={() => retryText(message)} disabled={!connected}>Retry</button> : message.status === 'read' ? <CheckCheck size={14} className="receipt-read" /> : message.status === 'delivered' ? <CheckCheck size={14} /> : <Check size={14} />)}</div>
+                        <div className={`message-meta ${own ? 'meta-own' : ''}`}>{message.isEdited && <span className="edited-label">Edited</span>}<time>{timeLabel(message.createdAt)}</time>{own && (message.pending ? <span className="receipt-pending">Sending…</span> : message.failed ? <button className="message-retry" onClick={() => retryText(message)} disabled={!connected}>Retry</button> : message.status === 'read' ? <CheckCheck size={14} className="receipt-read" /> : message.status === 'delivered' ? <CheckCheck size={14} /> : <Check size={14} />)}</div>
                       </article>
                     </div>
                   </div>
@@ -737,7 +1006,18 @@ export default function ChatPage() {
 
         <form className="composer-wrap" onSubmit={sendText}>
           {emojiOpen && <div className="emoji-popover"><Suspense fallback={<div className="emoji-loading"><span className="spinner small" /> Loading emoji…</div>}><EmojiPicker className="twotalk-emoji-picker" emojiStyle="native" theme={theme === 'daylight' ? 'light' : 'dark'} onEmojiClick={(emoji) => { updateTyping(text + emoji.emoji); textRef.current?.focus(); }} width={310} height={350} searchDisabled={false} skinTonesDisabled /></Suspense></div>}
-          <div className={`composer-input-row ${hasDraft ? 'composer-input-row-has-draft' : ''}`}>
+          {replyTarget && <div className="composer-context reply-context">
+            <div className="composer-context-copy">
+              <strong>Replying to {replyTarget.senderId === user._id ? (user.displayName ?? 'yourself') : (partner?.displayName ?? 'them')}</strong>
+              <span>{replyMessageLabel(replyTarget)}</span>
+            </div>
+            <button type="button" className="composer-context-close" aria-label="Cancel reply" onClick={() => setReplyTarget(null)}><X size={17} /></button>
+          </div>}
+          {editingMessage && <div className="composer-context edit-context">
+            <strong>Editing message</strong>
+            <button type="button" className="edit-cancel-button" onClick={cancelEdit} disabled={editSaving}>Cancel</button>
+          </div>}
+          <div className={`composer-input-row ${hasDraft ? 'composer-input-row-has-draft' : ''} ${editingMessage ? 'composer-input-row-editing' : ''}`}>
             <button type="button" className={`composer-tool ${emojiOpen ? 'tool-active' : ''}`} aria-label="Open emoji picker" aria-expanded={emojiOpen} aria-hidden={hasDraft || undefined} tabIndex={hasDraft ? -1 : undefined} onClick={() => setEmojiOpen((value) => !value)}><Smile size={20} /></button>
             <button type="button" className="composer-tool" aria-label="Attach image" title="Attach image" aria-hidden={hasDraft || undefined} tabIndex={hasDraft ? -1 : undefined} onClick={() => fileRef.current?.click()}><Plus size={21} /></button>
             <button type="button" className="composer-tool" aria-label="Take a photo" title="Take a photo" aria-hidden={hasDraft || undefined} tabIndex={hasDraft ? -1 : undefined} onClick={() => cameraRef.current?.click()}><Camera size={19} /></button>
@@ -765,7 +1045,9 @@ export default function ChatPage() {
               disabled={!connected}
               aria-label="Message"
             />
-            {text.trim()
+            {editingMessage
+              ? <button type="submit" className="save-edit-button" disabled={!connected || !text.trim() || editSaving}>Save</button>
+              : text.trim()
               ? <button type="submit" className="send-button" disabled={!connected} aria-label="Send message"><Send size={18} /></button>
               : <button type="button" className="composer-tool composer-voice-button" aria-label="Voice messages are not supported yet" title="Voice messages are not supported yet" onClick={explainVoiceMessages}><Mic size={20} /></button>}
           </div>

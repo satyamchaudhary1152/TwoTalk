@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { authenticate } from '../middleware/auth.js';
 import { assertConversationAccess } from '../services/conversation.js';
 import {
+  assertReplyTarget,
   createMessage,
   refreshConversationLatest,
-  serializeMessage
+  serializeMessageWithReply
 } from '../services/messages.js';
 import { Message } from '../models/Message.js';
 import { Conversation } from '../models/Conversation.js';
@@ -17,18 +18,21 @@ router.use(authenticate);
 const allowedReactions = ['❤️', '😂', '😍', '👍', '😢', '🔥', '👏'];
 const objectIdPattern = /^[a-f\d]{24}$/i;
 const deleteScopeSchema = z.object({ scope: z.enum(['me', 'both']) }).strict();
+const editMessageSchema = z.object({ text: z.string().trim().min(1).max(5000) }).strict();
 
 const newMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('text'),
     conversationId: z.string().regex(objectIdPattern),
     text: z.string().trim().min(1).max(5000),
+    replyTo: z.string().regex(objectIdPattern).optional(),
     clientMessageId: z.string().min(1).max(100)
   }).strict(),
   z.object({
     type: z.literal('image'),
     conversationId: z.string().regex(objectIdPattern),
     text: z.string().max(1000).optional().default(''),
+    replyTo: z.string().regex(objectIdPattern).optional(),
     clientMessageId: z.string().min(1).max(100),
     imageUrl: z.string().url().refine((value) => {
       try { return new URL(value).hostname === 'res.cloudinary.com'; } catch { return false; }
@@ -41,6 +45,7 @@ router.post('/', async (req, res, next) => {
   try {
     const input = newMessageSchema.parse(req.body);
     const conversation = await assertConversationAccess(input.conversationId, req.user._id);
+    const replyTarget = await assertReplyTarget(conversation, req.user._id, input.replyTo);
     const recipientId = conversation.participants.find((id) => String(id) !== String(req.user._id));
     const message = await createMessage({
       conversation,
@@ -48,6 +53,7 @@ router.post('/', async (req, res, next) => {
       type: input.type,
       text: input.text,
       image: input.type === 'image' ? { url: input.imageUrl, publicId: input.imagePublicId } : null,
+      replyTo: replyTarget?._id ?? null,
       clientMessageId: input.clientMessageId,
       status: isUserConnected(recipientId) ? 'delivered' : 'sent'
     });
@@ -55,11 +61,56 @@ router.post('/', async (req, res, next) => {
     if (!isMessageVisibleToUser(message, currentConversation, req.user._id)) {
       return res.status(409).json({ error: 'This message is no longer available.' });
     }
-    const serialized = serializeMessage(message);
+    const serialized = await serializeMessageWithReply(message, req.user._id, currentConversation);
     if (isMessageVisibleToUser(message, currentConversation, recipientId)) {
-      emitToUser(recipientId, 'receive_message', serialized);
+      emitToUser(recipientId, 'receive_message', await serializeMessageWithReply(message, recipientId, currentConversation));
     }
     res.status(201).json({ message: serialized });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/:id', async (req, res, next) => {
+  try {
+    if (!objectIdPattern.test(req.params.id)) return res.status(400).json({ error: 'Invalid message ID.' });
+    const { text } = editMessageSchema.parse(req.body);
+    const target = await Message.findById(req.params.id)
+      .select('conversationId senderId type deletedForBothAt');
+    if (!target) return res.status(404).json({ error: 'Message not found.' });
+    const conversation = await assertConversationAccess(target.conversationId, req.user._id);
+    if (String(target.senderId) !== String(req.user._id)) {
+      return res.status(403).json({ error: 'You can only edit your own messages.' });
+    }
+    if (target.deletedForBothAt) return res.status(404).json({ error: 'Message not found.' });
+    if (target.type !== 'text') return res.status(400).json({ error: 'Only text messages can be edited.' });
+
+    const message = await Message.findOneAndUpdate({
+      ...visibleMessagesFilter(conversation, req.user._id),
+      _id: req.params.id,
+      senderId: req.user._id,
+      type: 'text',
+      deletedForBothAt: null
+    }, {
+      $set: { text, isEdited: true, editedAt: new Date() }
+    }, { new: true, runValidators: true });
+    if (!message) return res.status(404).json({ error: 'Message not found.' });
+
+    const currentConversation = await Conversation.findById(conversation._id)
+      .select('historyCutoffs bothHistoryCutoff');
+    if (!isMessageVisibleToUser(message, currentConversation, req.user._id)) {
+      return res.status(404).json({ error: 'Message not found.' });
+    }
+    const serialized = await serializeMessageWithReply(message, req.user._id, currentConversation);
+    for (const participantId of conversation.participants) {
+      if (isMessageVisibleToUser(message, currentConversation, participantId)) {
+        const participantMessage = String(participantId) === String(req.user._id)
+          ? serialized
+          : await serializeMessageWithReply(message, participantId, currentConversation);
+        emitToUser(participantId, 'message_edited', participantMessage);
+      }
+    }
+    return res.json({ message: serialized });
   } catch (error) {
     next(error);
   }
@@ -131,10 +182,13 @@ router.post('/:id/reactions', async (req, res, next) => {
     if (!isMessageVisibleToUser(currentMessage, currentConversation, req.user._id)) {
       return res.status(404).json({ error: 'Message not found.' });
     }
-    const payload = serializeMessage(currentMessage);
+    const payload = await serializeMessageWithReply(currentMessage, req.user._id, currentConversation);
     for (const participantId of conversation.participants) {
       if (isMessageVisibleToUser(currentMessage, currentConversation, participantId)) {
-        emitToUser(participantId, 'message_reaction', payload);
+        const participantMessage = String(participantId) === String(req.user._id)
+          ? payload
+          : await serializeMessageWithReply(currentMessage, participantId, currentConversation);
+        emitToUser(participantId, 'message_reaction', participantMessage);
       }
     }
     res.json({ message: payload });

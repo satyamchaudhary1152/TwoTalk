@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { Conversation } from '../models/Conversation.js';
 import { Message } from '../models/Message.js';
-import { createCallMessage, serializeMessage } from '../services/messages.js';
+import { createCallMessage, serializeMessageWithReply } from '../services/messages.js';
 import { isMessageVisibleToUser } from '../services/messageVisibility.js';
 
 const activeCalls = new Map();
@@ -65,9 +65,9 @@ async function writeCallLog(io, call, status) {
       Message.findById(message._id),
       Conversation.findById(call.conversation._id).select('historyCutoffs bothHistoryCutoff')
     ]);
-    const payload = serializeMessage(currentMessage ?? message);
     for (const participantId of call.conversation.participants) {
       if (isMessageVisibleToUser(currentMessage, currentConversation, participantId)) {
+        const payload = await serializeMessageWithReply(currentMessage ?? message, participantId, currentConversation);
         io.to(userRoom(String(participantId))).emit('call:log', payload);
       }
     }

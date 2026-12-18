@@ -220,6 +220,13 @@ export default function AuthenticatedApp() {
       }));
     };
     const onMessageDelivered = ({ messageId, status }) => updateLastMessageStatus(messageId, status);
+    const onMessageEdited = (message) => {
+      setConversations((current) => current.map((item) => (
+        String(item._id) === String(message.conversationId) && item.lastMessage?._id === message._id
+          ? { ...item, lastMessage: { ...item.lastMessage, ...message } }
+          : item
+      )));
+    };
     const refreshAfterDeletion = () => {
       refreshConversation().catch((error) => toast.error(error.message));
     };
@@ -319,6 +326,7 @@ export default function AuthenticatedApp() {
     connection.on('message_read', onMessageRead);
     connection.on('conversation_read', onConversationRead);
     connection.on('message_delivered', onMessageDelivered);
+    connection.on('message_edited', onMessageEdited);
     connection.on('call:log', updateLatestMessage);
     connection.on('message_hidden_for_user', onMessageHiddenForUser);
     connection.on('message_deleted_for_both', onMessageDeletedForBoth);
@@ -336,6 +344,7 @@ export default function AuthenticatedApp() {
       connection.off('message_read', onMessageRead);
       connection.off('conversation_read', onConversationRead);
       connection.off('message_delivered', onMessageDelivered);
+      connection.off('message_edited', onMessageEdited);
       connection.off('call:log', updateLatestMessage);
       connection.off('message_hidden_for_user', onMessageHiddenForUser);
       connection.off('message_deleted_for_both', onMessageDeletedForBoth);

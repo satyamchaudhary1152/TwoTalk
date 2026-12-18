@@ -8,8 +8,11 @@ const reactionSchema = new mongoose.Schema({
 const messageSchema = new mongoose.Schema({
   conversationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation', required: true, index: true },
   senderId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  replyTo: { type: mongoose.Schema.Types.ObjectId, ref: 'Message', default: null },
   type: { type: String, enum: ['text', 'image', 'call'], required: true },
   text: { type: String, maxlength: 5000, default: '' },
+  isEdited: { type: Boolean, default: false },
+  editedAt: { type: Date, default: null },
   imageUrl: { type: String, default: '' },
   imagePublicId: { type: String, default: '' },
   callId: { type: String, unique: true, sparse: true },
