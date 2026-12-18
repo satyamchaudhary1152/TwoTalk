@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { MessageCircleHeart, MoreHorizontal, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { MessageCircleHeart, MoreHorizontal, Pin, Plus, RefreshCw, Search, Sparkles, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -10,6 +10,12 @@ import ProfilePhotoViewer from '../components/ProfilePhotoViewer';
 import { useAuth } from '../context/AuthContext';
 import { useAuthenticatedApp } from '../context/AuthenticatedAppContext';
 import { api } from '../services/api';
+import {
+  readPinnedConversationIds,
+  removeUnavailablePinnedConversations,
+  togglePinnedConversation,
+  writePinnedConversationIds
+} from '../utils/pinnedConversations';
 
 function formatConversationTime(value) {
   if (!value) return '';
@@ -66,10 +72,48 @@ export default function ConversationSidebar() {
   const [actionMenu, setActionMenu] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [pinnedIds, setPinnedIds] = useState(() => new Set());
+  const pinStorageKey = `twotalk-pinned-conversations:${user._id}`;
+  const pinStorageReady = useRef(false);
   const longPressTimer = useRef(null);
   const longPressTriggered = useRef(false);
   const touchOrigin = useRef(null);
   const closeMenu = useCallback(() => setActionMenu(null), []);
+
+  useEffect(() => {
+    pinStorageReady.current = false;
+    try {
+      setPinnedIds(readPinnedConversationIds(pinStorageKey));
+    } catch {
+      setPinnedIds(new Set());
+      toast.error('Pinned conversations could not be loaded from this device.');
+    }
+    pinStorageReady.current = true;
+  }, [pinStorageKey]);
+
+  useEffect(() => {
+    if (!pinStorageReady.current || conversationLoading || conversationError) return;
+    const next = removeUnavailablePinnedConversations(pinnedIds, conversations);
+    if (next.size === pinnedIds.size) return;
+    try {
+      writePinnedConversationIds(pinStorageKey, next);
+      setPinnedIds(next);
+    } catch {
+      toast.error('Unavailable conversation pins could not be removed from this device.');
+    }
+  }, [conversations, conversationError, conversationLoading, pinStorageKey, pinnedIds]);
+
+  function togglePinned(conversationId) {
+    if (!conversationId || !pinStorageReady.current) return;
+    const id = String(conversationId);
+    const next = togglePinnedConversation(pinnedIds, id);
+    try {
+      writePinnedConversationIds(pinStorageKey, next);
+      setPinnedIds(next);
+    } catch {
+      toast.error('This conversation could not be pinned on this device.');
+    }
+  }
 
   async function retryLoading() {
     setRefreshing(true);
@@ -89,7 +133,7 @@ export default function ConversationSidebar() {
 
   function onConversationContextMenu(conversation, event) {
     event.preventDefault();
-    showActions(conversation, getMenuPosition(event.clientX, event.clientY, 2));
+    showActions(conversation, getMenuPosition(event.clientX, event.clientY, actionItems.length));
   }
 
   function onConversationTouchStart(conversation, event) {
@@ -98,7 +142,7 @@ export default function ConversationSidebar() {
     touchOrigin.current = { x: touch.clientX, y: touch.clientY };
     longPressTimer.current = setTimeout(() => {
       longPressTriggered.current = true;
-      showActions(conversation, getMenuPosition(touch.clientX, touch.clientY, 2));
+      showActions(conversation, getMenuPosition(touch.clientX, touch.clientY, actionItems.length));
       window.navigator.vibrate?.(18);
     }, 550);
   }
@@ -150,6 +194,13 @@ export default function ConversationSidebar() {
   }
 
   const actionItems = [
+    {
+      label: pinnedIds.has(String(actionMenu?.conversationId)) ? 'Unpin on this device' : 'Pin on this device',
+      onSelect: () => {
+        togglePinned(actionMenu?.conversationId);
+        setActionMenu(null);
+      }
+    },
     { label: 'Delete for me', danger: true, onSelect: () => openConfirmation('me') },
     { label: 'Delete for both', danger: true, onSelect: () => openConfirmation('both') }
   ];
@@ -182,6 +233,77 @@ export default function ConversationSidebar() {
       conversation.lastMessage?.text
     ].some((value) => value?.toLocaleLowerCase().includes(query));
   });
+  const pinnedConversations = filteredConversations.filter((conversation) => pinnedIds.has(String(conversation._id)));
+  const otherConversations = filteredConversations.filter((conversation) => !pinnedIds.has(String(conversation._id)));
+  const renderConversationCard = (conversation) => {
+    const conversationId = String(conversation._id);
+    const isActive = conversationId === activeConversationId;
+    const isPinned = pinnedIds.has(conversationId);
+    return (
+      <article
+        key={conversation._id}
+        className={`conversation-card ${isActive ? 'conversation-card-active' : ''} ${isPinned ? 'conversation-card-pinned' : ''}`}
+        onContextMenu={(event) => onConversationContextMenu(conversation, event)}
+        onTouchStart={(event) => onConversationTouchStart(conversation, event)}
+        onTouchMove={onConversationTouchMove}
+        onTouchEnd={cancelLongPress}
+        onTouchCancel={cancelLongPress}
+        onClick={onConversationClick}
+      >
+        <button
+          type="button"
+          className="conversation-card-photo profile-avatar-button"
+          aria-label={`View ${conversation.otherUser.displayName}'s profile photo`}
+          onClick={() => setPhotoUser(conversation.otherUser)}
+        >
+          <div className="conversation-card-avatar">
+            <Avatar user={conversation.otherUser} size="xl" />
+            <span className={`presence-dot ${conversation.otherUser.isOnline ? 'online' : ''}`} />
+          </div>
+        </button>
+        <Link
+          to={`/chat/${conversation._id}`}
+          className="conversation-card-link"
+          aria-current={isActive ? 'page' : undefined}
+          aria-label={`Open private chat with ${conversation.otherUser.displayName}`}
+        >
+          <div className="conversation-card-copy">
+            <div className="conversation-card-name-row">
+              <strong>{conversation.otherUser.displayName}</strong>
+              <span className={`conversation-presence ${conversation.otherUser.isOnline ? 'online-label' : ''}`}>
+                {partnerPresence(conversation.otherUser)}
+              </span>
+            </div>
+            <p>{lastMessagePreview(conversation.lastMessage, user._id)}</p>
+          </div>
+          <div className="conversation-card-meta">
+            <time dateTime={conversation.lastMessageAt ?? undefined}>
+              {formatConversationTime(conversation.lastMessageAt)}
+            </time>
+            {isPinned && <span className="conversation-pin-indicator" aria-label="Pinned on this device"><Pin size={13} /></span>}
+            {conversation.unreadCount > 0 && (
+              <span className="conversation-unread-badge" aria-label={`${conversation.unreadCount} unread messages`}>
+                {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
+              </span>
+            )}
+          </div>
+        </Link>
+        <button
+          type="button"
+          className="conversation-actions-button"
+          aria-label={`Actions for conversation with ${conversation.otherUser.displayName}`}
+          aria-haspopup="menu"
+          onClick={(event) => {
+            event.stopPropagation();
+            const rect = event.currentTarget.getBoundingClientRect();
+            showActions(conversation, getMenuPosition(rect.right, rect.bottom, actionItems.length));
+          }}
+        >
+          <MoreHorizontal size={19} />
+        </button>
+      </article>
+    );
+  };
 
   return (
     <aside className="conversation-sidebar" aria-label="Conversations">
@@ -236,6 +358,12 @@ export default function ConversationSidebar() {
             />
           </label>
 
+          <div className="personal-status-reservation" aria-label="Future personal status features">
+            <span className="personal-status-icon"><Sparkles size={17} /></span>
+            <span><strong>Mood & music</strong><small>Personal status features are on the horizon.</small></span>
+            <span className="personal-status-badge">Later</span>
+          </div>
+
           {conversationLoading && !conversations.length ? (
             <div className="conversation-list-state" role="status">
               <span className="spinner" />Loading your conversations…
@@ -249,70 +377,19 @@ export default function ConversationSidebar() {
             </div>
           ) : (
             filteredConversations.length ? (
-              <div className="conversation-card-list">
-                {filteredConversations.map((conversation) => (
-                  <article
-                    key={conversation._id}
-                    className={`conversation-card ${String(conversation._id) === activeConversationId ? 'conversation-card-active' : ''}`}
-                    onContextMenu={(event) => onConversationContextMenu(conversation, event)}
-                    onTouchStart={(event) => onConversationTouchStart(conversation, event)}
-                    onTouchMove={onConversationTouchMove}
-                    onTouchEnd={cancelLongPress}
-                    onTouchCancel={cancelLongPress}
-                    onClick={onConversationClick}
-                  >
-                    <button
-                      type="button"
-                      className="conversation-card-photo profile-avatar-button"
-                      aria-label={`View ${conversation.otherUser.displayName}'s profile photo`}
-                      onClick={() => setPhotoUser(conversation.otherUser)}
-                    >
-                      <div className="conversation-card-avatar">
-                        <Avatar user={conversation.otherUser} size="xl" />
-                        <span className={`presence-dot ${conversation.otherUser.isOnline ? 'online' : ''}`} />
-                      </div>
-                    </button>
-                    <Link
-                      to={`/chat/${conversation._id}`}
-                      className="conversation-card-link"
-                      aria-current={String(conversation._id) === activeConversationId ? 'page' : undefined}
-                      aria-label={`Open private chat with ${conversation.otherUser.displayName}`}
-                    >
-                      <div className="conversation-card-copy">
-                        <div className="conversation-card-name-row">
-                          <strong>{conversation.otherUser.displayName}</strong>
-                          <span className={`conversation-presence ${conversation.otherUser.isOnline ? 'online-label' : ''}`}>
-                            {partnerPresence(conversation.otherUser)}
-                          </span>
-                        </div>
-                        <p>{lastMessagePreview(conversation.lastMessage, user._id)}</p>
-                      </div>
-                      <div className="conversation-card-meta">
-                        <time dateTime={conversation.lastMessageAt ?? undefined}>
-                          {formatConversationTime(conversation.lastMessageAt)}
-                        </time>
-                        {conversation.unreadCount > 0 && (
-                          <span className="conversation-unread-badge" aria-label={`${conversation.unreadCount} unread messages`}>
-                            {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
-                          </span>
-                        )}
-                      </div>
-                    </Link>
-                    <button
-                      type="button"
-                      className="conversation-actions-button"
-                      aria-label={`Actions for conversation with ${conversation.otherUser.displayName}`}
-                      aria-haspopup="menu"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        const rect = event.currentTarget.getBoundingClientRect();
-                        showActions(conversation, getMenuPosition(rect.right, rect.bottom, 2));
-                      }}
-                    >
-                      <MoreHorizontal size={19} />
-                    </button>
-                  </article>
-                ))}
+              <div className="conversation-card-groups">
+                {pinnedConversations.length > 0 && (
+                  <section className="conversation-card-group" aria-labelledby="pinned-conversations-title">
+                    <h2 id="pinned-conversations-title"><Pin size={14} />Pinned on this device</h2>
+                    <div className="conversation-card-list">{pinnedConversations.map(renderConversationCard)}</div>
+                  </section>
+                )}
+                {otherConversations.length > 0 && (
+                  <section className="conversation-card-group" aria-labelledby="all-conversations-title">
+                    <h2 id="all-conversations-title">{pinnedConversations.length ? 'All conversations' : 'Your conversations'}</h2>
+                    <div className="conversation-card-list">{otherConversations.map(renderConversationCard)}</div>
+                  </section>
+                )}
               </div>
             ) : (
               <div className="conversation-list-state">
@@ -332,7 +409,7 @@ export default function ConversationSidebar() {
 
           <div className="conversation-list-note">
             <span className="conversation-note-heart">♡</span>
-            <span>Your conversation, yours alone.</span>
+            <span>Conversation pins stay on this device.</span>
           </div>
         </section>
 

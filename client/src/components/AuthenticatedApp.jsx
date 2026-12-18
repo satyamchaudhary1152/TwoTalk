@@ -6,7 +6,6 @@ import CallOverlay from './CallOverlay';
 import ConversationSidebar from './ConversationSidebar';
 import InstallPrompt from './InstallPrompt';
 import NotificationOnboarding from './NotificationOnboarding';
-import SettingsDialog from './SettingsDialog';
 import { useAuth } from '../context/AuthContext';
 import { AuthenticatedAppContext } from '../context/AuthenticatedAppContext';
 import useCall from '../hooks/useCall';
@@ -21,17 +20,18 @@ function messageIsNewer(message, previous) {
 }
 
 export default function AuthenticatedApp() {
-  const { user, setUser, logout } = useAuth();
+  const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
   const activeConversationId = location.pathname.match(/^\/chat\/([^/]+)\/?$/)?.[1] ?? null;
+  const isSettingsRoute = location.pathname === '/settings' || location.pathname.startsWith('/settings/');
   const [conversations, setConversations] = useState([]);
   const conversation = conversations.find((item) => String(item._id) === String(activeConversationId)) ?? null;
   const [conversationLoading, setConversationLoading] = useState(true);
   const [conversationError, setConversationError] = useState('');
   const [socket, setSocket] = useState(null);
   const [connected, setConnected] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useState(getSavedTheme);
   const partner = conversation?.otherUser ?? null;
   const conversationRef = useRef(conversation);
@@ -45,6 +45,7 @@ export default function AuthenticatedApp() {
   conversationRef.current = conversation;
   conversationsRef.current = conversations;
   activeConversationRef.current = activeConversationId;
+  navigateRef.current = navigate;
 
   const refreshConversation = useCallback(async () => {
     setConversationLoading(true);
@@ -284,7 +285,7 @@ export default function AuthenticatedApp() {
           unreadCount: 0
         }
         : value));
-      if (!latestRemains && activeConversationRef.current === String(conversationId)) navigate('/');
+      if (!latestRemains && activeConversationRef.current === String(conversationId)) navigateRef.current('/');
     };
     const onConversationHistoryCleared = ({ conversationId, cutoffAt }) => {
       const current = conversationsRef.current.find((item) => String(item._id) === String(conversationId));
@@ -359,7 +360,7 @@ export default function AuthenticatedApp() {
       readWithoutIncrementIds.current.clear();
       hiddenMessageIds.current.clear();
     };
-  }, [logout, markMessageRead, navigate, refreshConversation, updateLatestMessage, user._id]);
+  }, [logout, markMessageRead, refreshConversation, updateLatestMessage, user._id]);
 
   useEffect(() => {
     if (!socket || !connected || !activeConversationId) return undefined;
@@ -444,7 +445,9 @@ export default function AuthenticatedApp() {
   }, [markConversationRead]);
 
   const callControls = useCall(socket, partner);
-  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const openSettings = useCallback(() => navigate('/settings', {
+    state: { returnTo: location.pathname.startsWith('/settings') ? '/' : location.pathname }
+  }), [location.pathname, navigate]);
   const contextValue = useMemo(() => ({
     conversation,
     conversations,
@@ -478,17 +481,9 @@ export default function AuthenticatedApp() {
     callControls
   ]);
 
-  async function handleLogout() {
-    try {
-      await logout();
-    } catch (error) {
-      toast.error(error.message);
-    }
-  }
-
   return (
     <AuthenticatedAppContext.Provider value={contextValue}>
-      <div className={`authenticated-layout ${activeConversationId ? 'has-active-chat' : ''}`}>
+      <div className={`authenticated-layout ${activeConversationId ? 'has-active-chat' : ''} ${isSettingsRoute ? 'has-active-settings' : ''}`}>
         <ConversationSidebar />
         <main className="workspace-main">
           <Outlet context={contextValue} />
@@ -511,14 +506,6 @@ export default function AuthenticatedApp() {
         onToggleMicrophone={callControls.toggleMicrophone}
         onToggleCamera={callControls.toggleCamera}
         onSwitchCamera={callControls.switchCamera}
-      />}
-      {settingsOpen && <SettingsDialog
-        user={user}
-        onClose={() => setSettingsOpen(false)}
-        onUserUpdated={setUser}
-        theme={theme}
-        onThemeChange={setTheme}
-        onLogout={handleLogout}
       />}
     </AuthenticatedAppContext.Provider>
   );

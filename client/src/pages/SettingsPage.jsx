@@ -1,0 +1,422 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
+import {
+  ArrowLeft, Bell, Check, ChevronRight, CircleHelp, Database, Headphones,
+  ImagePlus, Info, LockKeyhole, LogOut, MessageCircle, Music, Palette, Pin,
+  Pause, Play, Search, Shield, SkipBack, SkipForward, UserRound
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import appPackage from '../../package.json';
+import Avatar from '../components/Avatar';
+import ProfilePhotoViewer from '../components/ProfilePhotoViewer';
+import { useAuth } from '../context/AuthContext';
+import { useAuthenticatedApp } from '../context/AuthenticatedAppContext';
+import { api } from '../services/api';
+import { THEMES } from '../utils/themes';
+import {
+  disableDevicePushNotifications,
+  getPushDeviceId,
+  registerDevicePushSubscription,
+  supportsPushNotifications
+} from '../utils/pushNotifications';
+
+const SETTINGS_CATEGORIES = [
+  { id: 'account', title: 'Account', description: 'Your profile and sign-in details', icon: UserRound, keywords: 'profile username photo display name' },
+  { id: 'privacy', title: 'Privacy', description: 'Understand what is visible to others', icon: LockKeyhole, keywords: 'phone visibility last seen online blocked' },
+  { id: 'notifications', title: 'Notifications', description: 'Background alerts for this device', icon: Bell, keywords: 'messages calls sound vibration push' },
+  { id: 'appearance', title: 'Appearance', description: 'Choose a theme for your space', icon: Palette, keywords: 'light dark color font chat' },
+  { id: 'chats', title: 'Chats', description: 'Your conversation features and defaults', icon: MessageCircle, keywords: 'messages media history replies edits' },
+  { id: 'music-syncplay', title: 'Music & SyncPlay', description: 'A preview of listening together', icon: Headphones, keywords: 'music playback sync listen' },
+  { id: 'security', title: 'Security', description: 'Sign out and account protection', icon: Shield, keywords: 'sessions security sign out' },
+  { id: 'storage-data', title: 'Storage & Data', description: 'Storage controls and media preferences', icon: Database, keywords: 'storage cache media network' },
+  { id: 'help-support', title: 'Help & Support', description: 'Support options and feedback', icon: CircleHelp, keywords: 'help feedback contact support' },
+  { id: 'about', title: 'About TwoTalk', description: 'Application information', icon: Info, keywords: 'version credits app' }
+];
+
+function SettingsRow({ icon: Icon, title, description, trailing }) {
+  return (
+    <div className="settings-info-row">
+      <span className="settings-info-icon"><Icon size={19} aria-hidden="true" /></span>
+      <span className="settings-info-copy"><strong>{title}</strong><small>{description}</small></span>
+      {trailing}
+    </div>
+  );
+}
+
+function ProfileSettings({ user, onUserUpdated }) {
+  const [displayName, setDisplayName] = useState(user.displayName ?? '');
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
+  const picker = useRef(null);
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const { user: updated } = await api.patch('/users/me', { displayName: displayName.trim() });
+      onUserUpdated(updated);
+      toast.success('Profile updated');
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function changePhoto(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Choose an image file.');
+      return;
+    }
+    setUploading(true);
+    try {
+      const { image } = await api.upload('/uploads/image', file);
+      const { user: updated } = await api.patch('/users/me', { profilePicture: image.url });
+      onUserUpdated(updated);
+      toast.success('Profile photo updated');
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setUploading(false);
+      event.target.value = '';
+    }
+  }
+
+  return (
+    <>
+      <form className="settings-panel settings-account-panel" onSubmit={saveProfile}>
+        <div className="settings-panel-heading">
+          <div><span className="settings-kicker">PROFILE</span><h2>Your profile</h2></div>
+          <span className="settings-panel-icon"><UserRound size={20} /></span>
+        </div>
+        <div className="settings-profile-editor">
+          <button type="button" className="settings-large-avatar profile-avatar-button" aria-label="View your profile photo" onClick={() => setPhotoViewerOpen(true)}>
+            <Avatar user={user} size="xl" />
+          </button>
+          <div className="settings-profile-copy">
+            <strong>{user.displayName}</strong>
+            <span>{user.username ? `@${user.username}` : 'Your TwoTalk profile'}</span>
+          </div>
+          <button type="button" className="settings-secondary-button" onClick={() => picker.current?.click()} disabled={uploading}>
+            <ImagePlus size={17} />{uploading ? 'Uploading…' : 'Change photo'}
+          </button>
+          <input ref={picker} hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={changePhoto} />
+        </div>
+        <label className="settings-field-label" htmlFor="settings-display-name">Display name</label>
+        <input id="settings-display-name" className="settings-field" value={displayName} maxLength={60} onChange={(event) => setDisplayName(event.target.value)} />
+        <p className="settings-field-note">This is the name shown to people you connect with.</p>
+        <button className="settings-primary-button" disabled={saving || !displayName.trim()} type="submit">
+          {saving ? 'Saving…' : <><Check size={17} /> Save changes</>}
+        </button>
+      </form>
+      <div className="settings-panel">
+        <div className="settings-panel-heading"><div><span className="settings-kicker">ACCOUNT DETAILS</span><h2>Sign-in information</h2></div></div>
+        <SettingsRow icon={UserRound} title="Username" description={user.username ? `@${user.username}` : 'Not available'} />
+        <SettingsRow icon={LockKeyhole} title="Phone number" description="Your phone number is private and is not shown on your profile." />
+      </div>
+      {photoViewerOpen && <ProfilePhotoViewer user={user} onClose={() => setPhotoViewerOpen(false)} />}
+    </>
+  );
+}
+
+function AppearanceSettings({ theme, onThemeChange }) {
+  return (
+    <div className="settings-panel">
+      <div className="settings-panel-heading"><div><span className="settings-kicker">YOUR COLOR STORY</span><h2>Choose a theme</h2><p>Theme preferences are saved on this device.</p></div></div>
+      <div className="settings-theme-grid" role="radiogroup" aria-label="Color theme">
+        {THEMES.map((option) => (
+          <button key={option.id} type="button" role="radio" aria-checked={theme === option.id} className={`settings-theme-option ${theme === option.id ? 'is-selected' : ''}`} onClick={() => onThemeChange(option.id)}>
+            <span className={`theme-preview theme-preview-${option.id}`} aria-hidden="true" />
+            <span><strong>{option.name}</strong><small>{option.description}</small></span>
+            {theme === option.id && <Check size={18} />}
+          </button>
+        ))}
+      </div>
+      <div className="settings-note"><Palette size={18} /><p>Light, Midnight, Lavender, and Rose keep their own contrast and message colors.</p></div>
+    </div>
+  );
+}
+
+function NotificationSettings({ userId }) {
+  const [notificationState, setNotificationState] = useState('checking');
+  const [notificationBusy, setNotificationBusy] = useState(false);
+  const [notificationMessage, setNotificationMessage] = useState('');
+  const [pushConfig, setPushConfig] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadNotificationState() {
+      if (!supportsPushNotifications()) {
+        setNotificationState('unsupported');
+        return;
+      }
+      try {
+        const deviceId = getPushDeviceId();
+        const config = await api.get(`/push/config?deviceId=${encodeURIComponent(deviceId)}`);
+        if (!active) return;
+        setPushConfig(config);
+        setNotificationState(Notification.permission === 'denied'
+          ? 'denied'
+          : config.enabled ? 'enabled' : 'disabled');
+      } catch {
+        if (!active) return;
+        setNotificationState('error');
+        setNotificationMessage('Notification settings could not be loaded. Please try again.');
+      }
+    }
+    loadNotificationState();
+    return () => { active = false; };
+  }, []);
+
+  async function enableNotifications() {
+    setNotificationBusy(true);
+    setNotificationMessage('');
+    try {
+      const result = await registerDevicePushSubscription({
+        userId,
+        requestPermission: true,
+        knownConfig: pushConfig
+      });
+      setPushConfig(result.config ?? null);
+      if (result.status === 'unsupported') {
+        setNotificationState('unsupported');
+        return;
+      }
+      if (result.status === 'unconfigured') {
+        setNotificationState('unconfigured');
+        setNotificationMessage('Background notifications are not configured on this server yet.');
+        return;
+      }
+      if (result.status === 'denied') {
+        setNotificationState('denied');
+        setNotificationMessage('Notifications are blocked. Allow them for TwoTalk in your browser or device settings.');
+        return;
+      }
+      if (result.status === 'permission-required') {
+        setNotificationState('disabled');
+        setNotificationMessage('Enable notification permission in your browser to continue.');
+        return;
+      }
+      setNotificationState('enabled');
+      toast.success('Background notifications enabled on this device');
+    } catch (error) {
+      setNotificationState('error');
+      setNotificationMessage(error.message || 'Notifications could not be enabled.');
+    } finally {
+      setNotificationBusy(false);
+    }
+  }
+
+  async function disableNotifications() {
+    setNotificationBusy(true);
+    setNotificationMessage('');
+    try {
+      await disableDevicePushNotifications({ userId });
+      setNotificationState('disabled');
+      toast.success('Notifications disabled on this device');
+    } catch (error) {
+      setNotificationMessage(error.message || 'Notifications could not be disabled.');
+    } finally {
+      setNotificationBusy(false);
+    }
+  }
+
+  const notificationEnabled = notificationState === 'enabled'
+    || (notificationState === 'denied' && pushConfig?.enabled);
+  const showNotificationToggle = pushConfig?.configured
+    && (notificationState === 'enabled' || notificationState === 'disabled' || notificationEnabled);
+
+  return (
+    <div className="settings-panel">
+      <div className="settings-panel-heading"><div><span className="settings-kicker">THIS DEVICE</span><h2>Background notifications</h2><p>Control whether TwoTalk can notify you while it is closed.</p></div><span className="settings-panel-icon"><Bell size={20} /></span></div>
+      <div className="settings-notification-card">
+        <SettingsRow
+          icon={Bell}
+          title="Message and call alerts"
+          description={{
+            checking: 'Checking this device…',
+            enabled: 'Enabled on this device',
+            disabled: pushConfig?.configured ? 'Off on this device' : 'Not configured by the server',
+            denied: 'Blocked in browser or device settings',
+            unsupported: 'Not supported by this browser',
+            unconfigured: 'Not configured by the server',
+            error: 'Unable to update notification settings'
+          }[notificationState]}
+          trailing={showNotificationToggle && (
+            <button type="button" className="settings-secondary-button" onClick={notificationEnabled ? disableNotifications : enableNotifications} disabled={notificationBusy || notificationState === 'checking'}>
+              {notificationBusy ? 'Working…' : notificationEnabled ? 'Disable' : 'Enable'}
+            </button>
+          )}
+        />
+      </div>
+      {(('Notification' in window && Notification.permission === 'denied') || notificationMessage) && (
+        <p className="settings-inline-status" role="status">{notificationMessage || 'Change the notification permission for TwoTalk in your browser or device settings.'}</p>
+      )}
+      {notificationState === 'enabled' && <p className="settings-inline-status">The device uses its standard notification sound and vibration settings where supported.</p>}
+      <div className="settings-note"><Info size={18} /><p>Sound and vibration follow your browser and Android notification preferences; TwoTalk does not add separate controls for them.</p></div>
+    </div>
+  );
+}
+
+function MusicSettings() {
+  return (
+    <div className="settings-syncplay-card">
+      <div className="settings-syncplay-art"><Music size={30} /></div>
+      <span className="settings-kicker">TWO TALK · LISTEN TOGETHER</span>
+      <h2>TwoTalk SyncPlay</h2>
+      <p>Shared music playback and provider connections are not available yet. This preview does not play audio or connect to a music service.</p>
+      <div className="settings-preview-controls" aria-label="Disabled SyncPlay preview controls">
+        <button type="button" aria-label="Previous track (preview only)" disabled><SkipBack size={18} /></button>
+        <button type="button" aria-label="Playback unavailable" disabled><Play size={19} /></button>
+        <button type="button" aria-label="Pause unavailable" disabled><Pause size={18} /></button>
+        <button type="button" aria-label="Next track (preview only)" disabled><SkipForward size={18} /></button>
+      </div>
+      <span className="settings-coming-soon"><Headphones size={15} /> Concept preview · playback unavailable</span>
+    </div>
+  );
+}
+
+function CategoryContent({ category, user, onUserUpdated, theme, onThemeChange, onLogout }) {
+  switch (category.id) {
+    case 'account':
+      return <ProfileSettings user={user} onUserUpdated={onUserUpdated} />;
+    case 'privacy':
+      return (
+        <div className="settings-panel">
+          <div className="settings-panel-heading"><div><span className="settings-kicker">YOUR PRIVACY</span><h2>Privacy information</h2><p>Controls are shown here only when TwoTalk can apply them.</p></div><span className="settings-panel-icon"><LockKeyhole size={20} /></span></div>
+          <SettingsRow icon={LockKeyhole} title="Phone number" description="Your phone number is private and is not shown on your profile." />
+          <SettingsRow icon={UserRound} title="Presence visibility" description="Separate last-seen and online visibility controls are not available in this version." />
+          <SettingsRow icon={Shield} title="Blocked users" description="Block-list management is not available in this version." />
+        </div>
+      );
+    case 'notifications':
+      return <NotificationSettings userId={user._id} />;
+    case 'appearance':
+      return <AppearanceSettings theme={theme} onThemeChange={onThemeChange} />;
+    case 'chats':
+      return (
+        <div className="settings-panel">
+          <div className="settings-panel-heading"><div><span className="settings-kicker">CONVERSATION TOOLS</span><h2>Chat preferences</h2><p>Core conversation features remain available without extra settings.</p></div><span className="settings-panel-icon"><MessageCircle size={20} /></span></div>
+          <SettingsRow icon={MessageCircle} title="Replies and editing" description="Reply to messages and edit your own text messages from the conversation." />
+          <SettingsRow icon={Database} title="History and pagination" description="Conversation history loads as you scroll; your existing history controls remain unchanged." />
+          <SettingsRow icon={ImagePlus} title="Shared images" description="Image previews and uploads continue to use your existing conversation tools." />
+          <SettingsRow icon={Pin} title="Pinned conversations" description="Pins are stored on this device only and are not synced across devices." />
+        </div>
+      );
+    case 'music-syncplay':
+      return <MusicSettings />;
+    case 'security':
+      return (
+        <div className="settings-panel">
+          <div className="settings-panel-heading"><div><span className="settings-kicker">ACCOUNT PROTECTION</span><h2>Security</h2><p>Sign out of this device when you are finished.</p></div><span className="settings-panel-icon"><Shield size={20} /></span></div>
+          <SettingsRow icon={Shield} title="Active sessions" description="Session management is not available in this version." />
+          <button type="button" className="settings-danger-button" onClick={onLogout}><LogOut size={17} /> Sign out of this device</button>
+          <p className="settings-field-note">TwoTalk is a private conversation service and is not end-to-end encrypted.</p>
+        </div>
+      );
+    case 'storage-data':
+      return (
+        <div className="settings-panel">
+          <div className="settings-panel-heading"><div><span className="settings-kicker">DEVICE AND MEDIA</span><h2>Storage & data</h2><p>Storage measurements and media/cache controls are not available in this version.</p></div><span className="settings-panel-icon"><Database size={20} /></span></div>
+          <SettingsRow icon={Database} title="Storage usage" description="No storage usage report is available." />
+          <SettingsRow icon={ImagePlus} title="Media and cache" description="No local media or cache controls are available." />
+        </div>
+      );
+    case 'help-support':
+      return (
+        <div className="settings-panel">
+          <div className="settings-panel-heading"><div><span className="settings-kicker">WE’RE HERE TO HELP</span><h2>Help & support</h2><p>Support channels are not configured in this app version.</p></div><span className="settings-panel-icon"><CircleHelp size={20} /></span></div>
+          <SettingsRow icon={CircleHelp} title="Help center" description="A help center is not available yet." />
+          <SettingsRow icon={MessageCircle} title="Feedback" description="In-app feedback is not available yet." />
+        </div>
+      );
+    case 'about':
+      return (
+        <div className="settings-panel">
+          <div className="settings-about-mark"><MessageCircle size={28} /></div>
+          <span className="settings-kicker">A LITTLE MORE PERSONAL</span>
+          <h2>TwoTalk</h2>
+          <p>A private space for conversations that matter.</p>
+          <SettingsRow icon={Info} title="App version" description={appPackage.version} />
+          <SettingsRow icon={LockKeyhole} title="Privacy note" description="TwoTalk is not end-to-end encrypted." />
+        </div>
+      );
+    default:
+      return null;
+  }
+}
+
+export default function SettingsPage() {
+  const { category: categoryId } = useParams();
+  const location = useLocation();
+  const { user, setUser, logout } = useAuth();
+  const { theme, setTheme } = useAuthenticatedApp();
+  const [search, setSearch] = useState('');
+  const category = SETTINGS_CATEGORIES.find((item) => item.id === categoryId);
+
+  async function handleLogout() {
+    try {
+      await logout();
+    } catch (error) {
+      toast.error(error.message);
+    }
+  }
+
+  if (categoryId && !category) return <Navigate to="/settings" replace state={location.state} />;
+
+  if (!category) {
+    const query = search.trim().toLocaleLowerCase();
+    const visibleCategories = SETTINGS_CATEGORIES.filter((item) => (
+      !query || `${item.title} ${item.description} ${item.keywords}`.toLocaleLowerCase().includes(query)
+    ));
+    const returnTo = location.state?.returnTo || '/';
+
+    return (
+      <section className="settings-page settings-page-home">
+        <div className="settings-page-shell">
+          <header className="settings-page-header">
+            <Link to={returnTo} replace className="settings-back-button" aria-label="Back to TwoTalk"><ArrowLeft size={20} /></Link>
+            <div><span className="settings-kicker">YOUR SPACE, YOUR WAY</span><h1>Settings</h1><p>Make TwoTalk feel a little more like you.</p></div>
+          </header>
+          <section className="settings-profile-summary">
+            <Avatar user={user} size="xl" />
+            <div className="settings-summary-copy"><span className="settings-kicker">YOUR PROFILE</span><strong>{user.displayName}</strong><small>{user.username ? `@${user.username}` : 'Personal profile'}</small></div>
+            <Link className="settings-profile-link" to="/settings/account" state={location.state}>Edit profile <ChevronRight size={17} /></Link>
+          </section>
+          <label className="settings-search">
+            <Search size={19} aria-hidden="true" />
+            <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search settings" aria-label="Search settings" />
+          </label>
+          <nav className="settings-category-grid" aria-label="Settings categories">
+            {visibleCategories.map(({ id, title, description, icon: Icon }) => (
+              <Link key={id} className="settings-category-card" to={`/settings/${id}`} state={location.state}>
+                <span className="settings-category-icon"><Icon size={21} /></span>
+                <span className="settings-category-copy"><strong>{title}</strong><small>{description}</small></span>
+                <ChevronRight className="settings-category-chevron" size={19} />
+              </Link>
+            ))}
+            {!visibleCategories.length && <p className="settings-empty-search">No settings match that search.</p>}
+          </nav>
+          <p className="settings-device-note">Some preferences are saved on this device only.</p>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="settings-page">
+      <div className="settings-page-shell">
+        <header className="settings-page-header settings-category-header">
+          <Link to="/settings" state={location.state} className="settings-back-button" aria-label="Back to settings"><ArrowLeft size={20} /></Link>
+          <div><span className="settings-kicker">SETTINGS</span><h1>{category.title}</h1><p>{category.description}</p></div>
+        </header>
+        <div className="settings-category-content">
+          <CategoryContent category={category} user={user} onUserUpdated={setUser} theme={theme} onThemeChange={setTheme} onLogout={handleLogout} />
+        </div>
+      </div>
+    </section>
+  );
+}

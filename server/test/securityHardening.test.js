@@ -186,8 +186,8 @@ test('real Socket.IO authentication rejects missing, invalid, and expired JWTs',
   }
 });
 
-test('real Socket.IO non-participant cannot join a private conversation room', { timeout: 15_000 }, async (t) => {
-  const { url, userId, foreignConversationId } = await startSocketServer(t);
+test('real Socket.IO conversation joins acknowledge success and reject non-participants for both transports', { timeout: 20_000 }, async (t) => {
+  const { url, userId, participantConversationId, foreignConversationId } = await startSocketServer(t);
   const token = jwt.sign({ sub: String(userId) }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
 
   for (const transport of ['websocket', 'polling']) {
@@ -196,13 +196,48 @@ test('real Socket.IO non-participant cannot join a private conversation room', {
       token,
       transport
     });
-    const response = await new Promise((resolve) => {
-      socket.emit('join_conversation', { conversationId: String(foreignConversationId) }, resolve);
-      setTimeout(() => resolve({ error: 'Join callback timed out.' }), 3000);
+    const success = await new Promise((resolve) => {
+      socket.timeout(3000).emit('join_conversation', { conversationId: String(participantConversationId) }, (error, response) => {
+        resolve({ timedOut: Boolean(error), response });
+      });
     });
-    assert.equal(response.error, 'Conversation access denied.');
+    assert.equal(success.timedOut, false);
+    assert.equal(success.response.ok, true);
+    assert.equal(success.response.conversationId, String(participantConversationId));
+
+    const denied = await new Promise((resolve) => {
+      socket.timeout(3000).emit('join_conversation', { conversationId: String(foreignConversationId) }, (error, response) => {
+        resolve({ timedOut: Boolean(error), response });
+      });
+    });
+    assert.equal(denied.timedOut, false);
+    assert.equal(denied.response.error, 'Conversation access denied.');
     socket.close();
   }
+});
+
+test('a late conversation join acknowledgement cannot call a timed-out client callback again', { timeout: 15_000 }, async (t) => {
+  const { url, userId, participantConversationId } = await startSocketServer(t);
+  const originalFindOne = Conversation.findOne;
+  Conversation.findOne = async (...args) => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return originalFindOne(...args);
+  };
+  const token = jwt.sign({ sub: String(userId) }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+  const socket = await connectSocket(url, { origin: env.clientOrigins[0], token });
+  let callbackCount = 0;
+  const result = await new Promise((resolve) => {
+    socket.timeout(20).emit('join_conversation', { conversationId: String(participantConversationId) }, (error, response) => {
+      callbackCount += 1;
+      resolve({ timedOut: Boolean(error), response });
+    });
+  });
+
+  assert.equal(result.timedOut, true);
+  assert.equal(result.response, undefined);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(callbackCount, 1);
+  socket.close();
 });
 
 test('mutating REST requests require a trusted origin', async (t) => {

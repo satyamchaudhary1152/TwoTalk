@@ -10,6 +10,7 @@ import ConversationListPage from './pages/ConversationListPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ChatPage from './pages/ChatPage';
+import SettingsPage from './pages/SettingsPage';
 import { getSavedTheme, THEMES } from './utils/themes';
 import './styles.css';
 
@@ -32,6 +33,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/" element={<ProtectedRoute><AuthenticatedApp /></ProtectedRoute>}>
             <Route index element={<ConversationListPage />} />
             <Route path="chat/:conversationId" element={<ChatPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="settings/:category" element={<SettingsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
