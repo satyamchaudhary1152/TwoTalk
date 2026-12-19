@@ -19,6 +19,7 @@ const [{ app }, { env }, { User }, { UserPreferences }, privacy] = await Promise
 ]);
 
 const userId = '64b000000000000000000001';
+const { Session } = await import('../src/models/Session.js');
 const targetId = '64b000000000000000000002';
 
 function queryFor(value) {
@@ -34,8 +35,40 @@ async function startServer(t) {
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, () => resolve(listener));
   });
+
   t.after(() => new Promise((resolve) => server.close(resolve)));
-  const token = jwt.sign({ sub: userId }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+
+  const originalSessionFindOne = Session.findOne;
+  const sessionId = `550e8400-e29b-41d4-a716-${userId.slice(-12)}`;
+
+  Session.findOne = async (filter) => {
+    if (
+      filter.sessionId === sessionId
+      && String(filter.userId) === userId
+      && filter.revokedAt === null
+      && filter.expiresAt?.$gt instanceof Date
+    ) {
+      return {
+        sessionId,
+        userId,
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        lastActiveAt: new Date()
+      };
+    }
+
+    return null;
+  };
+
+  t.after(() => {
+    Session.findOne = originalSessionFindOne;
+  });
+
+  const token = jwt.sign(
+    { sub: userId, sid: sessionId },
+    env.JWT_SECRET,
+    { algorithm: 'HS256', expiresIn: '5m' }
+  );
   const request = (path, method = 'GET', body) => fetch(
     `http://127.0.0.1:${server.address().port}/api${path}`,
     {

@@ -85,8 +85,30 @@ test('developer-token endpoint requires TwoTalk authentication and returns a res
   });
   const { app } = await import('../src/app.js');
   const { User } = await import('../src/models/User.js');
+  const { Session } = await import('../src/models/Session.js');
   const originalFindById = User.findById;
+  const originalSessionFindOne = Session.findOne;
+  const sessionId = '550e8400-e29b-41d4-a716-446655440000';
   const userId = '123456789012345678901234';
+
+  Session.findOne = async (filter) => {
+  if (
+    filter.sessionId === sessionId
+    && String(filter.userId) === userId
+    && filter.revokedAt === null
+    && filter.expiresAt?.$gt instanceof Date
+  ) {
+    return {
+      sessionId,
+      userId,
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      lastActiveAt: new Date()
+    };
+  }
+
+  return null;
+};
   User.findById = async () => ({ _id: userId });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -95,7 +117,11 @@ test('developer-token endpoint requires TwoTalk authentication and returns a res
     const unauthorized = await fetch(url);
     assert.equal(unauthorized.status, 401);
 
-    const authToken = jwt.sign({ sub: userId }, jwtSecret, { algorithm: 'HS256', expiresIn: '1h' });
+    const authToken = jwt.sign(
+  { sub: userId, sid: sessionId },
+  jwtSecret,
+  { algorithm: 'HS256', expiresIn: '1h' }
+);
     const response = await fetch(url, {
       headers: {
         Cookie: `twotalk_token=${authToken}`,
@@ -116,5 +142,6 @@ test('developer-token endpoint requires TwoTalk authentication and returns a res
     server.closeAllConnections();
     await closed;
     User.findById = originalFindById;
+    Session.findOne = originalSessionFindOne;
   }
 });

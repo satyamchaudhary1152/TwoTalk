@@ -18,6 +18,7 @@ import syncPlayRoutes from './routes/syncPlay.js';
 import appleMusicRoutes from './routes/appleMusic.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import { isTrustedOrigin, isUnsafeMethod } from './utils/origins.js';
+import sessionsRoutes from './routes/sessions.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -88,5 +89,6 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/calls', callRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/uploads', uploadLimiter, uploadRoutes);
+app.use('/api/auth/sessions', sessionsRoutes);
 app.use(notFound);
 app.use(errorHandler);

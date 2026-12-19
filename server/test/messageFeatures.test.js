@@ -1,8 +1,11 @@
+const { Session } = await import('../src/models/Session.js');
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
 import jwt from 'jsonwebtoken';
 import { io as createSocketClient } from 'socket.io-client';
+
+const { default: BlockedUser } = await import('../src/models/BlockedUser.js');
 
 Object.assign(process.env, {
   NODE_ENV: 'test',
@@ -41,6 +44,7 @@ function installRouteFixture(t, {
     conversationFindOne: Conversation.findOne,
     conversationFindById: Conversation.findById,
     messageFindById: Message.findById,
+    sessionFindOne: Session.findOne,
     messageFindOneAndUpdate: Message.findOneAndUpdate
   };
   const conversation = {
@@ -70,6 +74,26 @@ function installRouteFixture(t, {
   const state = { target, updateFilter: null, update: null, updateCount: 0 };
 
   User.findById = async (id) => ({ _id: String(id) });
+  const sessionId = `550e8400-e29b-41d4-a716-${authenticatedUserId.slice(-12)}`;
+
+Session.findOne = async (filter) => {
+  if (
+    filter.sessionId === sessionId
+    && String(filter.userId) === authenticatedUserId
+    && filter.revokedAt === null
+    && filter.expiresAt?.$gt instanceof Date
+  ) {
+    return {
+      sessionId,
+      userId: authenticatedUserId,
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      lastActiveAt: new Date()
+    };
+  }
+
+  return null;
+};
   UserPreferences.findOne = () => ({
     select() { return this; },
     lean: async () => null
@@ -103,11 +127,17 @@ function installRouteFixture(t, {
     Conversation.findById = originals.conversationFindById;
     Message.findById = originals.messageFindById;
     Message.findOneAndUpdate = originals.messageFindOneAndUpdate;
+    Session.findOne = originals.sessionFindOne;
+    Session.findOne = originals.sessionFindOne;
   });
 
   const server = app.listen(0);
   t.after(() => new Promise((resolve) => server.close(resolve)));
-  const token = jwt.sign({ sub: authenticatedUserId }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+  const token = jwt.sign(
+  { sub: authenticatedUserId, sid: sessionId },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '5m' }
+);
 
   async function patch(id, text) {
     return fetch(`http://127.0.0.1:${server.address().port}/api/messages/${id}`, {
@@ -132,8 +162,12 @@ function installReplyRouteFixture(t, { authenticatedUserId = authorId, targetCon
     conversationUpdateOne: Conversation.updateOne,
     messageFindOne: Message.findOne,
     messageCreate: Message.create,
-    messagePopulate: Message.populate
+    sessionFindOne: Session.findOne,
+    messagePopulate: Message.populate,
+    blockedUserExists: BlockedUser.exists,
   };
+
+
   const conversation = {
     _id: conversationId,
     participants: [authorId, participantId],
@@ -151,6 +185,27 @@ function installReplyRouteFixture(t, { authenticatedUserId = authorId, targetCon
     createdAt: new Date('2025-01-02T03:04:05.000Z')
   };
   const state = { createdMessage: null, storedReplyTo: null };
+  BlockedUser.exists = async () => null;
+  const sessionId = `550e8400-e29b-41d4-a716-${authenticatedUserId.slice(-12)}`;
+
+Session.findOne = async (filter) => {
+  if (
+    filter.sessionId === sessionId
+    && String(filter.userId) === authenticatedUserId
+    && filter.revokedAt === null
+    && filter.expiresAt?.$gt instanceof Date
+  ) {
+    return {
+      sessionId,
+      userId: authenticatedUserId,
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      lastActiveAt: new Date()
+    };
+  }
+
+  return null;
+};
   User.findById = async (id) => ({ _id: String(id) });
   Conversation.findOne = async (query) => (
     String(query._id) === conversationId
@@ -201,10 +256,16 @@ function installReplyRouteFixture(t, { authenticatedUserId = authorId, targetCon
     Message.findOne = originals.messageFindOne;
     Message.create = originals.messageCreate;
     Message.populate = originals.messagePopulate;
+    Session.findOne = originals.sessionFindOne;
+    BlockedUser.exists = originals.blockedUserExists;
   });
   const server = app.listen(0);
   t.after(() => new Promise((resolve) => server.close(resolve)));
-  const token = jwt.sign({ sub: authenticatedUserId }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+  const token = jwt.sign(
+  { sub: authenticatedUserId, sid: sessionId },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '5m' }
+);
 
   async function post() {
     return fetch(`http://127.0.0.1:${server.address().port}/api/messages`, {
@@ -404,7 +465,8 @@ test('message edits reach authorized participant devices and have no Socket.IO e
     messageFind: Message.find,
     messageFindById: Message.findById,
     messageUpdateMany: Message.updateMany,
-    messageFindOneAndUpdate: Message.findOneAndUpdate
+    messageFindOneAndUpdate: Message.findOneAndUpdate,
+    sessionFindOne: Session.findOne
   };
   const conversation = {
     _id: conversationId,
@@ -412,6 +474,9 @@ test('message edits reach authorized participant devices and have no Socket.IO e
     historyCutoffs: new Map(),
     bothHistoryCutoff: null
   };
+  function sessionIdForUser(userId) {
+  return `550e8400-e29b-41d4-a716-${userId.slice(-12)}`;
+}
   const createdAt = new Date('2025-01-02T03:04:05.000Z');
   const target = {
     _id: messageId,
@@ -430,6 +495,27 @@ test('message edits reach authorized participant devices and have no Socket.IO e
     createdAt,
     updatedAt: createdAt
   };
+  Session.findOne = async (filter) => {
+  const expectedSessionId = sessionIdForUser(String(filter.userId));
+
+  if (
+    filter.sessionId === expectedSessionId
+    && filter.revokedAt === null
+    && filter.expiresAt?.$gt instanceof Date
+  ) {
+    return {
+      sessionId: expectedSessionId,
+      userId: filter.userId,
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      lastActiveAt: new Date()
+    };
+  }
+
+  return null;
+};
+
+
   let updateCount = 0;
   User.findById = (id) => {
     const user = { _id: String(id), isOnline: false };
@@ -485,7 +571,11 @@ test('message edits reach authorized participant devices and have no Socket.IO e
   });
 
   async function connect(userId) {
-    const token = jwt.sign({ sub: userId }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+    const token = jwt.sign(
+  { sub: userId, sid: sessionIdForUser(userId) },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '5m' }
+);
     const socket = createSocketClient(baseUrl, {
       transports: ['websocket'],
       forceNew: true,
@@ -527,7 +617,11 @@ test('message edits reach authorized participant devices and have no Socket.IO e
       resolve(message);
     });
   }));
-  const token = jwt.sign({ sub: authorId }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+  const token = jwt.sign(
+  { sub: authorId, sid: sessionIdForUser(authorId) },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '5m' }
+);
   const response = await fetch(`${baseUrl}/api/messages/${messageId}`, {
     method: 'PATCH',
     headers: {

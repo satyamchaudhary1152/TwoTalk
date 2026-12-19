@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import test from 'node:test';
+import jwt from 'jsonwebtoken';
 
 Object.assign(process.env, {
   NODE_ENV: 'test',
@@ -18,9 +19,10 @@ Object.assign(process.env, {
   USER_TWO_PASSWORD: 'LegacyTwoPassword123'
 });
 
-const [{ app }, { User }] = await Promise.all([
+const [{ app }, { User }, { Session }] = await Promise.all([
   import('../src/app.js'),
-  import('../src/models/User.js')
+  import('../src/models/User.js'),
+  import('../src/models/Session.js')
 ]);
 
 test('registration, login compatibility, generic errors, and rate limits', { timeout: 30_000 }, async () => {
@@ -28,6 +30,10 @@ test('registration, login compatibility, generic errors, and rate limits', { tim
   const originalFindById = User.findById;
   const originalCreate = User.create;
   const originalIndexes = User.collection.indexes;
+  const originalSessionCreate = Session.create;
+  const originalSessionFindOne = Session.findOne;
+  const originalSessionUpdateOne = Session.updateOne;
+  const sessions = [];
   const users = [];
   let duplicateOnCreate = false;
   let configuredIndexes = [
@@ -54,6 +60,39 @@ test('registration, login compatibility, generic errors, and rate limits', { tim
     users.push(user);
     return user;
   };
+
+  Session.create = async (data) => {
+  const session = {
+    ...data,
+    revokedAt: null,
+    _id: new mongoose.Types.ObjectId()
+  };
+
+  sessions.push(session);
+  return session;
+};
+
+Session.findOne = async (filter) => {
+  return sessions.find((session) =>
+    session.sessionId === filter.sessionId
+    && String(session.userId) === String(filter.userId)
+    && session.revokedAt === null
+    && session.expiresAt > new Date()
+  ) ?? null;
+};
+
+Session.updateOne = async (filter, update) => {
+  const session = sessions.find((item) =>
+    String(item._id) === String(filter._id)
+    && item.revokedAt === null
+    && item.expiresAt > new Date()
+  );
+
+  if (!session) return { modifiedCount: 0 };
+
+  Object.assign(session, update.$set);
+  return { modifiedCount: 1 };
+};
 
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, () => resolve(listener));
@@ -114,6 +153,16 @@ test('registration, login compatibility, generic errors, and rate limits', { tim
     assert.notEqual(users[0].passwordHash, 'a-strong-password');
     assert.equal(await bcrypt.compare('a-strong-password', users[0].passwordHash), true);
     const setCookie = registration.headers.get('set-cookie');
+    const registrationToken = setCookie
+    .split(';')[0]
+    .slice('twotalk_token='.length);
+
+    const registrationClaims = jwt.decode(registrationToken);
+
+    assert.equal(typeof registrationClaims.sid, 'string');
+    assert.equal(sessions.length, 1);
+    assert.equal(sessions[0].sessionId, registrationClaims.sid);
+    assert.equal(sessions[0].revokedAt, null);
     assert.match(setCookie, /HttpOnly/i);
     assert.match(setCookie, /SameSite=Lax/i);
     assert.equal(users[0].phoneNumber, '+14155552671');
@@ -190,5 +239,8 @@ test('registration, login compatibility, generic errors, and rate limits', { tim
     User.findById = originalFindById;
     User.create = originalCreate;
     User.collection.indexes = originalIndexes;
+    Session.create = originalSessionCreate;
+    Session.findOne = originalSessionFindOne;
+    Session.updateOne = originalSessionUpdateOne;
   }
 });

@@ -22,11 +22,13 @@ import {
   removeActiveDeviceSocket,
   updateActiveDeviceSocket
 } from '../services/activeDevices.js';
+import { findActiveSession } from '../services/sessions.js';
 
 let io;
 const userConnections = new Map();
 const roomName = (conversationId) => `conversation:${conversationId}`;
 const userRoom = (userId) => `user:${userId}`;
+const sessionRoom = (sessionId) => `session:${sessionId}`;
 const acknowledge = (callback, response) => {
   if (typeof callback === 'function') callback(response);
 };
@@ -52,10 +54,19 @@ export function readCookie(header, name) {
 
 export function verifySocketJwt(token) {
   if (!token) throw new Error('Authentication required.');
-  const payload = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
-  if (typeof payload.sub !== 'string' || !/^[a-f\d]{24}$/i.test(payload.sub)) {
+
+  const payload = jwt.verify(token, env.JWT_SECRET, {
+    algorithms: ['HS256']
+  });
+
+  if (
+    typeof payload.sub !== 'string'
+    || !objectIdPattern.test(payload.sub)
+    || !deviceIdSchema.safeParse(payload.sid).success
+  ) {
     throw new Error('Unauthorized connection.');
   }
+
   return payload;
 }
 
@@ -76,6 +87,12 @@ export function emitToUser(userId, event, payload) {
 
 export function isUserConnected(userId) {
   return userConnections.has(String(userId));
+}
+
+export function disconnectSessionSockets(sessionId) {
+  if (!io || typeof sessionId !== 'string') return;
+
+  io.in(sessionRoom(sessionId)).disconnectSockets(true);
 }
 
 async function visiblePresenceForViewer(userId, viewerId) {
@@ -178,9 +195,21 @@ export function initializeSockets(httpServer) {
       const token = readCookie(socket.handshake.headers.cookie, 'twotalk_token');
       if (!token) return next(new Error('Authentication required.'));
       const payload = verifySocketJwt(token);
-      const user = await User.findById(payload.sub);
-      if (!socketUserIsAllowed(user)) return next(new Error('Unauthorized account.'));
-      socket.data.user = user;
+
+const session = await findActiveSession(payload.sid, payload.sub);
+
+if (!session) {
+  return next(new Error('Session is no longer valid.'));
+}
+
+const user = await User.findById(payload.sub);
+
+if (!socketUserIsAllowed(user)) {
+  return next(new Error('Unauthorized account.'));
+}
+
+socket.data.user = user;
+socket.data.sessionId = payload.sid;
       const deviceId = deviceIdSchema.safeParse(socket.handshake.auth?.deviceId);
       socket.data.deviceId = deviceId.success ? deviceId.data : null;
       next();
@@ -220,7 +249,9 @@ export function initializeSockets(httpServer) {
 
     try {
       await socket.join(userRoom(userId));
-      registerActiveDeviceSocket(userId, socket.data.deviceId, socket.id);
+      await socket.join(sessionRoom(socket.data.sessionId));
+
+registerActiveDeviceSocket(userId, socket.data.deviceId, socket.id);
       const existingConnections = userConnections.get(userId) ?? 0;
       userConnections.set(userId, existingConnections + 1);
       connectionRegistered = true;

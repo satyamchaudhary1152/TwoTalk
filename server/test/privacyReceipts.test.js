@@ -22,6 +22,12 @@ const [{ app }, { env }, { User }, { UserPreferences }, { Conversation }, { Mess
   import('../src/sockets/index.js')
 ]);
 
+const { Session } = await import('../src/models/Session.js');
+
+function sessionIdForUser(userId) {
+  return `550e8400-e29b-41d4-a716-${userId.slice(-12)}`;
+}
+
 function waitForEvent(socket, event) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -37,7 +43,11 @@ function waitForEvent(socket, event) {
 }
 
 async function connectSocket(url, userId) {
-  const token = jwt.sign({ sub: userId }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+  const token = jwt.sign(
+  { sub: userId, sid: sessionIdForUser(userId) },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '5m' }
+);
   const socket = createSocketClient(url, {
     transports: ['websocket'],
     forceNew: true,
@@ -64,6 +74,7 @@ async function connectSocket(url, userId) {
 
 test('read-receipt opt-out updates internal read state but only notifies the reader', { timeout: 15_000 }, async (t) => {
   const originals = {
+    sessionFindOne: Session.findOne,
     userFindById: User.findById,
     userUpdateOne: User.updateOne,
     preferenceFind: UserPreferences.find,
@@ -78,6 +89,25 @@ test('read-receipt opt-out updates internal read state but only notifies the rea
   const readerId = new mongoose.Types.ObjectId().toString();
   const conversationId = new mongoose.Types.ObjectId().toString();
   const messageId = new mongoose.Types.ObjectId().toString();
+  Session.findOne = async (filter) => {
+  const expectedSessionId = sessionIdForUser(String(filter.userId));
+
+  if (
+    filter.sessionId === expectedSessionId
+    && filter.revokedAt === null
+    && filter.expiresAt?.$gt instanceof Date
+  ) {
+    return {
+      sessionId: expectedSessionId,
+      userId: String(filter.userId),
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      lastActiveAt: new Date()
+    };
+  }
+
+  return null;
+};
   const users = new Map([
     [authorId, { _id: authorId, username: 'author', displayName: 'Author', isOnline: false }],
     [readerId, { _id: readerId, username: 'reader', displayName: 'Reader', isOnline: false }]
@@ -143,6 +173,7 @@ test('read-receipt opt-out updates internal read state but only notifies the rea
   const baseUrl = `http://127.0.0.1:${httpServer.address().port}`;
   const clients = [];
   t.after(async () => {
+    Session.findOne = originals.sessionFindOne;
     clients.forEach((socket) => socket.close());
     await new Promise((resolve) => socketServer.close(resolve));
     if (httpServer.listening) await new Promise((resolve) => httpServer.close(resolve));
@@ -164,7 +195,11 @@ test('read-receipt opt-out updates internal read state but only notifies the rea
   author.on('message_read', () => { senderReceiptCount += 1; });
   author.on('conversation_read', () => { senderReceiptCount += 1; });
 
-  const token = jwt.sign({ sub: readerId }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+  const token = jwt.sign(
+  { sub: readerId, sid: sessionIdForUser(readerId) },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '5m' }
+);
   const patchRead = (path) => fetch(`${baseUrl}/api${path}`, {
     method: 'PATCH',
     headers: {

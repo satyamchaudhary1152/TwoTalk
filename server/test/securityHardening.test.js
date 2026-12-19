@@ -20,10 +20,11 @@ Object.assign(process.env, {
   USER_TWO_PASSWORD: 'SecurityTwoPassword123'
 });
 
-const [{ app }, { env }, { User }, { Conversation }, { Message }, { isTrustedOrigin }, { verifySocketJwt, sendSchema, initializeSockets }, { isCallParticipant }, { assertConversationAccess }] = await Promise.all([
+const [{ app }, { env }, { User }, {Session}, { Conversation }, { Message }, { isTrustedOrigin }, { verifySocketJwt, sendSchema, initializeSockets }, { isCallParticipant }, { assertConversationAccess }] = await Promise.all([
   import('../src/app.js'),
   import('../src/config/env.js'),
   import('../src/models/User.js'),
+  import('../src/models/Session.js'),
   import('../src/models/Conversation.js'),
   import('../src/models/Message.js'),
   import('../src/utils/origins.js'),
@@ -43,6 +44,7 @@ function closeHttpServer(server) {
 }
 
 async function startSocketServer(t) {
+  const originalSessionFindOne = Session.findOne;
   const originalFindById = User.findById;
   const originalUpdateOne = User.updateOne;
   const originalConversationFind = Conversation.find;
@@ -59,6 +61,15 @@ async function startSocketServer(t) {
     displayName: 'Socket User',
     isOnline: false
   });
+  const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+  const activeSession = {
+    sessionId,
+    userId,
+    revokedAt: null,
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    lastActiveAt: new Date()
+  };
 
   User.findById = (id) => {
     const result = String(id) === String(userId) ? user : null;
@@ -67,6 +78,18 @@ async function startSocketServer(t) {
       then(resolve, reject) { return Promise.resolve(result).then(resolve, reject); }
     };
   };
+  Session.findOne = async (filter) => {
+  if (
+    filter.sessionId === activeSession.sessionId
+    && String(filter.userId) === String(activeSession.userId)
+    && activeSession.revokedAt === null
+    && activeSession.expiresAt > new Date()
+  ) {
+    return activeSession;
+  }
+
+  return null;
+};
   User.updateOne = async () => ({ acknowledged: true, modifiedCount: 1 });
   Conversation.find = () => ({ select: async () => [] });
   Conversation.findOne = async (query) => {
@@ -93,6 +116,7 @@ async function startSocketServer(t) {
     await closeHttpServer(httpServer);
     await new Promise((resolve) => setTimeout(resolve, 20));
     User.findById = originalFindById;
+    Session.findOne = originalSessionFindOne;
     User.updateOne = originalUpdateOne;
     Conversation.find = originalConversationFind;
     Conversation.findOne = originalConversationFindOne;
@@ -100,7 +124,14 @@ async function startSocketServer(t) {
     Message.updateMany = originalMessageUpdateMany;
   });
 
-  return { url, socketServer, userId, participantConversationId, foreignConversationId };
+  return {
+    url,
+    socketServer,
+    userId,
+    sessionId,
+    participantConversationId,
+    foreignConversationId
+  };
 }
 
 function connectSocket(url, { origin, token, transport = 'websocket' }) {
@@ -138,8 +169,12 @@ test('socket origin allowlist accepts trusted and rejects unknown or missing ori
 });
 
 test('real Socket.IO connections accept trusted origins and reject unknown or missing origins', { timeout: 15_000 }, async (t) => {
-  const { url, userId } = await startSocketServer(t);
-  const token = jwt.sign({ sub: String(userId) }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+  const { url, userId, sessionId } = await startSocketServer(t);
+  const token = jwt.sign(
+  { sub: String(userId), sid: sessionId },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '5m' }
+);
 
   for (const transport of ['websocket', 'polling']) {
     const socket = await connectSocket(url, {
@@ -164,9 +199,18 @@ test('real Socket.IO connections accept trusted origins and reject unknown or mi
 });
 
 test('real Socket.IO authentication rejects missing, invalid, and expired JWTs', { timeout: 15_000 }, async (t) => {
-  const { url, userId } = await startSocketServer(t);
-  const validToken = jwt.sign({ sub: String(userId) }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
-  const expiredToken = jwt.sign({ sub: String(userId) }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '-1s' });
+  const { url, userId, sessionId } = await startSocketServer(t);
+  const validToken = jwt.sign(
+  { sub: String(userId), sid: sessionId },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '5m' }
+);
+
+const expiredToken = jwt.sign(
+  { sub: String(userId), sid: sessionId },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '-1s' }
+);
 
   for (const transport of ['websocket', 'polling']) {
     const socket = await connectSocket(url, {
@@ -193,8 +237,12 @@ test('real Socket.IO authentication rejects missing, invalid, and expired JWTs',
 });
 
 test('real Socket.IO conversation joins acknowledge success and reject non-participants for both transports', { timeout: 20_000 }, async (t) => {
-  const { url, userId, participantConversationId, foreignConversationId } = await startSocketServer(t);
-  const token = jwt.sign({ sub: String(userId) }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+  const { url, userId, sessionId, participantConversationId, foreignConversationId } = await startSocketServer(t);
+  const token = jwt.sign(
+  { sub: String(userId), sid: sessionId },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '5m' }
+);
 
   for (const transport of ['websocket', 'polling']) {
     const socket = await connectSocket(url, {
@@ -223,13 +271,17 @@ test('real Socket.IO conversation joins acknowledge success and reject non-parti
 });
 
 test('a late conversation join acknowledgement cannot call a timed-out client callback again', { timeout: 15_000 }, async (t) => {
-  const { url, userId, participantConversationId } = await startSocketServer(t);
+  const { url, userId, sessionId, participantConversationId } = await startSocketServer(t);
   const originalFindOne = Conversation.findOne;
   Conversation.findOne = async (...args) => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     return originalFindOne(...args);
   };
-  const token = jwt.sign({ sub: String(userId) }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+  const token = jwt.sign(
+  { sub: String(userId), sid: sessionId },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '5m' }
+);
   const socket = await connectSocket(url, { origin: env.clientOrigins[0], token });
   let callbackCount = 0;
   const result = await new Promise((resolve) => {
@@ -270,41 +322,138 @@ test('mutating REST requests require a trusted origin', async (t) => {
 
 test('socket JWT accepts valid HS256 tokens and rejects missing, invalid, expired, or malformed subjects', () => {
   const userId = new mongoose.Types.ObjectId().toString();
-  const valid = jwt.sign({ sub: userId }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
-  const expired = jwt.sign({ sub: userId }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '-1s' });
+  const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+  const valid = jwt.sign(
+    { sub: userId, sid: sessionId },
+    env.JWT_SECRET,
+    { algorithm: 'HS256', expiresIn: '5m' }
+  );
+
+  const expired = jwt.sign(
+    { sub: userId, sid: sessionId },
+    env.JWT_SECRET,
+    { algorithm: 'HS256', expiresIn: '-1s' }
+  );
 
   assert.equal(verifySocketJwt(valid).sub, userId);
+  assert.equal(verifySocketJwt(valid).sid, sessionId);
+
   assert.throws(() => verifySocketJwt(null));
   assert.throws(() => verifySocketJwt('invalid'));
   assert.throws(() => verifySocketJwt(expired));
-  assert.throws(() => verifySocketJwt(jwt.sign({ sub: 'not-an-object-id' }, env.JWT_SECRET, { algorithm: 'HS256' })));
+
+  assert.throws(() => verifySocketJwt(
+    jwt.sign({ sub: userId }, env.JWT_SECRET, { algorithm: 'HS256' })
+  ));
+
+  assert.throws(() => verifySocketJwt(
+    jwt.sign({ sub: 'not-an-object-id', sid: sessionId }, env.JWT_SECRET, { algorithm: 'HS256' })
+  ));
 });
 
-test('REST authentication accepts valid JWT and rejects missing, invalid, and expired JWT', async (t) => {
+
+test('REST authentication accepts valid session JWT and rejects missing, invalid, expired, legacy, and revoked sessions', async (t) => {
   const originalFindById = User.findById;
+  const originalSessionFindOne = Session.findOne;
+
   const userId = new mongoose.Types.ObjectId();
-  const user = new User({ _id: userId, username: 'security-user', displayName: 'Security User' });
-  User.findById = async (id) => String(id) === String(userId) ? user : null;
-  t.after(() => { User.findById = originalFindById; });
+  const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+  const user = new User({
+    _id: userId,
+    username: 'security-user',
+    displayName: 'Security User'
+  });
+
+  const activeSession = {
+    sessionId,
+    userId,
+    revokedAt: null,
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    lastActiveAt: new Date()
+  };
+
+  User.findById = async (id) =>
+    String(id) === String(userId) ? user : null;
+
+  Session.findOne = async (filter) => {
+    if (
+      filter.sessionId === sessionId
+      && String(filter.userId) === String(userId)
+      && activeSession.revokedAt === null
+      && activeSession.expiresAt > new Date()
+    ) {
+      return activeSession;
+    }
+
+    return null;
+  };
+
+  t.after(() => {
+    User.findById = originalFindById;
+    Session.findOne = originalSessionFindOne;
+  });
 
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, () => resolve(listener));
   });
-  t.after(() => server.close());
-  const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const validToken = jwt.sign({ sub: String(userId) }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
-  const expiredToken = jwt.sign({ sub: String(userId) }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '-1s' });
 
-  const valid = await fetch(`${baseUrl}/api/users/me`, { headers: { Cookie: `twotalk_token=${validToken}` } });
+  t.after(() => server.close());
+
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  const validToken = jwt.sign(
+    { sub: String(userId), sid: sessionId },
+    env.JWT_SECRET,
+    { algorithm: 'HS256', expiresIn: '5m' }
+  );
+
+  const expiredToken = jwt.sign(
+    { sub: String(userId), sid: sessionId },
+    env.JWT_SECRET,
+    { algorithm: 'HS256', expiresIn: '-1s' }
+  );
+
+  const legacyToken = jwt.sign(
+    { sub: String(userId) },
+    env.JWT_SECRET,
+    { algorithm: 'HS256', expiresIn: '5m' }
+  );
+
+  const valid = await fetch(`${baseUrl}/api/users/me`, {
+    headers: { Cookie: `twotalk_token=${validToken}` }
+  });
+
   const missing = await fetch(`${baseUrl}/api/users/me`);
-  const invalid = await fetch(`${baseUrl}/api/users/me`, { headers: { Cookie: 'twotalk_token=invalid' } });
-  const expired = await fetch(`${baseUrl}/api/users/me`, { headers: { Cookie: `twotalk_token=${expiredToken}` } });
+
+  const invalid = await fetch(`${baseUrl}/api/users/me`, {
+    headers: { Cookie: 'twotalk_token=invalid' }
+  });
+
+  const expired = await fetch(`${baseUrl}/api/users/me`, {
+    headers: { Cookie: `twotalk_token=${expiredToken}` }
+  });
+
+  const legacy = await fetch(`${baseUrl}/api/users/me`, {
+    headers: { Cookie: `twotalk_token=${legacyToken}` }
+  });
 
   assert.equal(valid.status, 200);
   assert.equal(missing.status, 401);
   assert.equal(invalid.status, 401);
   assert.equal(expired.status, 401);
+  assert.equal(legacy.status, 401);
+
+  activeSession.revokedAt = new Date();
+
+  const revoked = await fetch(`${baseUrl}/api/users/me`, {
+    headers: { Cookie: `twotalk_token=${validToken}` }
+  });
+
+  assert.equal(revoked.status, 401);
 });
+
 
 test('non-participants cannot access conversations and call signaling', async (t) => {
   const originalFindOne = Conversation.findOne;

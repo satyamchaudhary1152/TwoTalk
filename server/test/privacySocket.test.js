@@ -22,7 +22,10 @@ const [{ app }, { env }, { User }, { UserPreferences }, { Conversation }, { Mess
   import('../src/sockets/index.js'),
   import('../src/services/privacy.js')
 ]);
-
+const { Session } = await import('../src/models/Session.js');
+function sessionIdForUser(userId) {
+  return `550e8400-e29b-41d4-a716-${userId.slice(-12)}`;
+}
 function waitForEvent(socket, event) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -38,7 +41,11 @@ function waitForEvent(socket, event) {
 }
 
 function connectSocket(url, userId) {
-  const token = jwt.sign({ sub: userId }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
+const token = jwt.sign(
+  { sub: userId, sid: sessionIdForUser(userId) },
+  env.JWT_SECRET,
+  { algorithm: 'HS256', expiresIn: '5m' }
+);
   const socket = createSocketClient(url, {
     transports: ['websocket'],
     forceNew: true,
@@ -68,6 +75,7 @@ function connectSocket(url, userId) {
 
 test('presence broadcasts and live privacy changes never disclose hidden online or last-seen values', { timeout: 15_000 }, async (t) => {
   const originals = {
+    sessionFindOne: Session.findOne,
     userFindById: User.findById,
     userUpdateOne: User.updateOne,
     preferencesFind: UserPreferences.find,
@@ -79,6 +87,25 @@ test('presence broadcasts and live privacy changes never disclose hidden online 
   };
   const aliceId = new mongoose.Types.ObjectId().toString();
   const bobId = new mongoose.Types.ObjectId().toString();
+  Session.findOne = async (filter) => {
+  const expectedSessionId = sessionIdForUser(String(filter.userId));
+
+  if (
+    filter.sessionId === expectedSessionId
+    && filter.revokedAt === null
+    && filter.expiresAt?.$gt instanceof Date
+  ) {
+    return {
+      sessionId: expectedSessionId,
+      userId: String(filter.userId),
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      lastActiveAt: new Date()
+    };
+  }
+
+  return null;
+};
   const conversationId = new mongoose.Types.ObjectId().toString();
   const users = new Map([
     [aliceId, { _id: aliceId, username: 'alice', displayName: 'Alice', profilePicture: 'photo', isOnline: false, lastSeen: null }],
@@ -123,6 +150,7 @@ test('presence broadcasts and live privacy changes never disclose hidden online 
   const url = `http://127.0.0.1:${httpServer.address().port}`;
   const clients = [];
   t.after(async () => {
+    Session.findOne = originals.sessionFindOne;
     clients.forEach((socket) => socket.close());
     await new Promise((resolve) => socketServer.close(resolve));
     if (httpServer.listening) await new Promise((resolve) => httpServer.close(resolve));

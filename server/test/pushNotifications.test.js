@@ -31,6 +31,7 @@ const [
   { PushDelivery },
   { PushDeviceSubscription },
   { PushNotificationJob },
+  { Session },
   { User },
   { processPendingPushJobs, buildPushPreview, pushProvider },
   { registerActiveDeviceSocket, removeActiveDeviceSocket, updateActiveDeviceSocket }
@@ -42,10 +43,16 @@ const [
   import('../src/models/PushDelivery.js'),
   import('../src/models/PushDeviceSubscription.js'),
   import('../src/models/PushNotificationJob.js'),
+  import('../src/models/Session.js'),
   import('../src/models/User.js'),
   import('../src/services/pushNotifications.js'),
   import('../src/services/activeDevices.js')
 ]);
+
+function sessionIdForUser(userId) {
+  const hex = String(userId).slice(-12).padStart(12, '0');
+  return `550e8400-e29b-41d4-a716-${hex}`;
+}
 
 function patch(target, key, value) {
   const original = target[key];
@@ -251,14 +258,33 @@ test('subscription endpoints are authenticated, private, and scoped to one devic
   const userId = new mongoose.Types.ObjectId();
   const user = { _id: userId };
   const records = [];
-  const token = jwt.sign({ sub: String(userId) }, env.JWT_SECRET, { expiresIn: '5m' });
+  const sessionId = sessionIdForUser(userId);
+  const token = jwt.sign({ sub: String(userId), sid: sessionId }, env.JWT_SECRET, { expiresIn: '5m' });
   const originalFindById = User.findById;
+  const originalSessionFindOne = Session.findOne;
   const originalExists = PushDeviceSubscription.exists;
   const originalFindOne = PushDeviceSubscription.findOne;
   const originalFindOneAndUpdate = PushDeviceSubscription.findOneAndUpdate;
   const originalDeleteOne = PushDeviceSubscription.deleteOne;
 
   User.findById = async () => user;
+  Session.findOne = async (filter) => {
+    if (
+      filter.sessionId === sessionId
+      && String(filter.userId) === String(userId)
+      && filter.revokedAt === null
+      && filter.expiresAt?.$gt instanceof Date
+    ) {
+      return {
+        sessionId,
+        userId,
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        lastActiveAt: new Date()
+      };
+    }
+    return null;
+  };
   PushDeviceSubscription.exists = async (filter) => records.some((item) => (
     String(item.userId) === String(filter.userId) && item.deviceId === filter.deviceId
   ));
@@ -343,6 +369,7 @@ test('subscription endpoints are authenticated, private, and scoped to one devic
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     User.findById = originalFindById;
+    Session.findOne = originalSessionFindOne;
     PushDeviceSubscription.exists = originalExists;
     PushDeviceSubscription.findOne = originalFindOne;
     PushDeviceSubscription.findOneAndUpdate = originalFindOneAndUpdate;
