@@ -8,6 +8,93 @@
   color: var(--text);
 }
 
+.calls-page {
+  background: var(--page);
+}
+
+.calls-page .directory-header {
+  margin-bottom: var(--space-4);
+}
+
+.calls-page .directory-panel {
+  width: min(100%, 900px);
+  margin: 0 auto var(--space-4);
+}
+
+.calls-page .directory-panel-heading {
+  margin-bottom: var(--space-3);
+}
+
+.calls-page .directory-list {
+  max-width: 780px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+
+.calls-page .directory-person {
+  min-height: 84px;
+  gap: var(--space-3);
+  padding: 10px 12px;
+}
+
+.calls-page .directory-person-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.directory-call-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--space-2);
+}
+
+.directory-call-action {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-control);
+  text-decoration: none;
+  transition: background-color .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.directory-call-action-audio {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.directory-call-action-video {
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+}
+
+.directory-call-action:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.directory-call-action:active {
+  transform: scale(.96);
+}
+
+.directory-call-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.calls-page .directory-empty {
+  padding-block: var(--space-6);
+}
+
+.calls-page .directory-empty p {
+  max-width: 36ch;
+}
+
 .directory-header {
   margin-bottom: var(--space-6);
 }
@@ -181,6 +268,28 @@
 @media (max-width: 600px) {
   .directory-page {
     padding: var(--space-5) var(--space-4) 112px;
+  }
+
+  .calls-page .directory-panel {
+    padding: var(--space-4);
+  }
+
+  .calls-page .directory-list {
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .calls-page .directory-person {
+    gap: 10px;
+    padding-inline: 10px;
+  }
+
+  .calls-page .directory-person-copy span {
+    max-width: 20ch;
+  }
+
+  .directory-call-actions {
+    gap: 6px;
   }
 
   .contacts-discovery {

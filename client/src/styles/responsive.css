@@ -12,6 +12,45 @@
   }
 }
 
+@media (min-width: 701px) and (max-width: 1024px) {
+  .chat-frame .chat-header {
+    column-gap: var(--space-2);
+    padding-inline: var(--space-3);
+  }
+
+  .chat-frame .partner-heading {
+    gap: var(--space-2);
+  }
+
+  .chat-frame .partner-info > span {
+    max-width: 140px;
+  }
+
+  .chat-frame .header-actions {
+    gap: 4px;
+  }
+
+  .chat-frame .connection-status {
+    display: none;
+  }
+
+  .chat-frame .syncplay-trigger {
+    width: 44px;
+    min-width: 44px;
+    padding-inline: 0;
+  }
+
+  .chat-frame .syncplay-trigger span {
+    display: none;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 760px) {
+  .chat-frame .chat-back-button {
+    display: none;
+  }
+}
+
 @media (max-width: 700px) {
   .login-page:not(.register-page) {
     padding: 0;

@@ -53,15 +53,24 @@ export default function CallsPage() {
                   <strong>{conversation.otherUser.displayName}</strong>
                   <span>{conversation.otherUser.isOnline ? 'Online now' : 'Available in your conversations'}</span>
                 </div>
-                <Link
-                  className="directory-action"
-                  to={`/chat/${conversation._id}`}
-                  aria-label={`Open chat with ${conversation.otherUser.displayName} to start a call`}
-                >
-                  <PhoneCall size={17} aria-hidden="true" />
-                  <Video size={17} aria-hidden="true" />
-                  <span>Open chat</span>
-                </Link>
+                <div className="directory-call-actions">
+                  <Link
+                    className="directory-call-action directory-call-action-audio"
+                    to={`/chat/${conversation._id}`}
+                    aria-label={`Open chat with ${conversation.otherUser.displayName} to start an audio call`}
+                    title="Open chat to start an audio call"
+                  >
+                    <PhoneCall size={18} aria-hidden="true" />
+                  </Link>
+                  <Link
+                    className="directory-call-action directory-call-action-video"
+                    to={`/chat/${conversation._id}`}
+                    aria-label={`Open chat with ${conversation.otherUser.displayName} to start a video call`}
+                    title="Open chat to start a video call"
+                  >
+                    <Video size={18} aria-hidden="true" />
+                  </Link>
+                </div>
               </article>
             ))}
           </div>

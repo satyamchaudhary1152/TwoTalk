@@ -1102,7 +1102,7 @@ export default function ChatPage() {
             <div className={`connection-status ${connected ? 'is-connected' : ''}`} title={connected ? 'Connected' : 'Reconnecting'}>
               {connected ? <Wifi size={15} /> : <WifiOff size={15} />}<span>{connected ? 'Connected' : 'Offline'}</span>
             </div>
-            <button type="button" className={`syncplay-trigger ${syncPlayOpen ? 'is-open' : ''}`} aria-label={syncPlayOpen ? 'Close SyncPlay' : 'Open SyncPlay'} aria-expanded={syncPlayOpen} aria-controls="chat-syncplay-panel" onClick={() => setSyncPlayOpen((open) => !open)}>
+            <button type="button" className={`syncplay-trigger ${syncPlayOpen ? 'is-open' : ''}`} aria-label={syncPlayOpen ? 'Close SyncPlay' : 'Open SyncPlay'} title={syncPlayOpen ? 'Close Listen Together' : 'Listen together'} aria-expanded={syncPlayOpen} aria-controls="chat-syncplay-panel" onClick={() => setSyncPlayOpen((open) => !open)}>
               <Headphones size={17} /><span>Listen together</span>
             </button>
             <button type="button" className="icon-button call-header-button" aria-label="Start audio call" title="Start audio call" onClick={() => callControls.startCall('audio')} disabled={!connected || Boolean(callControls.call) || !partner}><Phone size={17} /></button>

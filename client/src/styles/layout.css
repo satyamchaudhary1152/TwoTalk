@@ -11,10 +11,13 @@
   background: var(--surface-glass);
 }
 
-.workspace-main,
+.workspace-main {
+  background: var(--page);
+}
+
 .workspace-chat,
 .workspace-chat > .chat-frame {
-  background-color: var(--page);
+  background: var(--page);
 }
 
 .conversation-sidebar > .app-frame,

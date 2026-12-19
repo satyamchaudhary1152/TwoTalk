@@ -3,6 +3,12 @@
   color: var(--accent-bright);
 }
 
+.avatar-lg {
+  width: 52px;
+  height: 52px;
+  font-size: 19px;
+}
+
 .presence-dot {
   background: var(--muted-soft);
   box-shadow: 0 0 0 2px var(--surface);
