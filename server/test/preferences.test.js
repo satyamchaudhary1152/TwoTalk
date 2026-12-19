@@ -99,33 +99,40 @@ function installPreferenceFixture(t) {
   User.findById = async (id) => String(id) === userId ? user : null;
   UserPreferences.findOne = (filter) => queryFor(
     state.document && String(filter.user) === userId
-      ? { ...state.document, privacy: { ...state.document.privacy } }
+      ? { ...state.document, privacy: { ...state.document.privacy }, chat: state.document.chat ? structuredClone(state.document.chat) : undefined }
       : null
   );
   UserPreferences.find = (filter) => queryFor(
     state.document && (filter.user?.$in ?? []).map(String).includes(userId)
-      ? [{ ...state.document, privacy: { ...state.document.privacy } }]
+      ? [{ ...state.document, privacy: { ...state.document.privacy }, chat: state.document.chat ? structuredClone(state.document.chat) : undefined }]
       : []
   );
   UserPreferences.findOneAndUpdate = async (filter, update) => {
     state.writeCount += 1;
-    if (update.$setOnInsert) {
-      if (!state.document) {
-        state.document = {
-          user: userId,
-          privacy: { ...privacy.DEFAULT_PRIVACY },
-          revision: 1,
-          schemaVersion: 1
-        };
+    if (!state.document) {
+      state.document = {
+        user: userId,
+        privacy: { ...privacy.DEFAULT_PRIVACY },
+        chat: structuredClone(privacy.DEFAULT_CHAT_PREFERENCES),
+        revision: 1,
+        schemaVersion: 1
+      };
+    }
+    if (filter.revision !== undefined && state.document.revision !== filter.revision) return null;
+    for (const [path, value] of Object.entries(update.$set ?? {})) {
+      if (path === 'chat') {
+        state.document.chat = structuredClone(value);
+        continue;
       }
-      return state.document;
+      if (path.startsWith('privacy.')) {
+        const field = path.slice('privacy.'.length);
+        state.document.privacy[field] = value;
+      } else if (path.startsWith('chat.')) {
+        const [, section, field] = path.split('.');
+        state.document.chat[section][field] = value;
+      }
     }
-    if (!state.document || state.document.revision !== filter.revision) return null;
-    for (const [path, value] of Object.entries(update.$set)) {
-      const field = path.slice('privacy.'.length);
-      state.document.privacy[field] = value;
-    }
-    state.document.revision += update.$inc.revision;
+    if (update.$inc?.revision) state.document.revision += update.$inc.revision;
     return state.document;
   };
 
@@ -153,6 +160,8 @@ test('preferences API returns effective defaults, persists partial updates, and 
   assert.equal(initialBody.preferences.privacy.phoneDiscovery, 'existing_behavior');
   assert.equal(initialBody.preferences.privacy.readReceipts, true);
   assert.equal(initialBody.preferences.revision, 1);
+  assert.equal(initialBody.preferences.chat.messages.enterToSend, true);
+  assert.equal(initialBody.preferences.chat.media.autoDownloadImages, true);
   assert.equal(state.document, null);
 
   const updated = await request('/preferences/me', 'PATCH', {
@@ -166,15 +175,34 @@ test('preferences API returns effective defaults, persists partial updates, and 
   assert.equal(updatedBody.preferences.privacy.phoneDiscovery, 'existing_behavior');
   assert.equal(updatedBody.preferences.revision, 2);
 
+  const chatUpdated = await request('/preferences/me', 'PATCH', {
+    chat: {
+      messages: { enterToSend: false, showTimestamps: false },
+      media: { autoDownloadImages: false },
+      wallpaper: {
+        type: 'custom',
+        value: '',
+        customImageUrl: `https://res.cloudinary.com/demo/image/upload/twotalk/user_${userId}/wallpaper.jpg`
+      }
+    },
+    revision: 2
+  });
+  const chatUpdatedBody = await chatUpdated.json();
+  assert.equal(chatUpdated.status, 200);
+  assert.equal(chatUpdatedBody.preferences.chat.messages.enterToSend, false);
+  assert.equal(chatUpdatedBody.preferences.chat.messages.showTimestamps, false);
+  assert.equal(chatUpdatedBody.preferences.chat.media.autoDownloadImages, false);
+  assert.equal(chatUpdatedBody.preferences.chat.wallpaper.customImageUrl, `https://res.cloudinary.com/demo/image/upload/twotalk/user_${userId}/wallpaper.jpg`);
+
   const partial = await request('/preferences/me', 'PATCH', {
     privacy: { phoneDiscovery: 'nobody' },
-    revision: 2
+    revision: 3
   });
   const partialBody = await partial.json();
   assert.equal(partial.status, 200);
   assert.equal(partialBody.preferences.privacy.lastSeenVisibility, 'nobody');
   assert.equal(partialBody.preferences.privacy.phoneDiscovery, 'nobody');
-  assert.equal(partialBody.preferences.revision, 3);
+  assert.equal(partialBody.preferences.revision, 4);
 
   const conflict = await request('/preferences/me', 'PATCH', {
     privacy: { onlineVisibility: 'nobody' },
@@ -182,6 +210,14 @@ test('preferences API returns effective defaults, persists partial updates, and 
   });
   assert.equal(conflict.status, 409);
   assert.equal(state.document.privacy.onlineVisibility, 'everyone');
+
+  const reset = await request('/preferences/me', 'DELETE');
+  const resetBody = await reset.json();
+  assert.equal(reset.status, 200);
+  assert.equal(resetBody.preferences.chat.messages.enterToSend, true);
+  assert.equal(resetBody.preferences.chat.wallpaper.type, 'default');
+  assert.equal(resetBody.preferences.privacy.lastSeenVisibility, 'nobody');
+  assert.equal(resetBody.preferences.privacy.readReceipts, false);
 });
 
 test('preferences API rejects unknown fields, invalid values, empty updates, and client ownership IDs', async (t) => {
@@ -192,7 +228,10 @@ test('preferences API rejects unknown fields, invalid values, empty updates, and
     { privacy: { onlineVisibility: 'friends' } },
     { privacy: { onlineVisibility: 'nobody', arbitrary: true } },
     { privacy: { onlineVisibility: 'nobody' }, user: targetId },
-    { privacy: {} }
+    { privacy: {} },
+    { chat: { wallpaper: { type: 'solid', value: 'red' } } },
+    { chat: { wallpaper: { type: 'pattern', value: 'malicious' } } },
+    { chat: { wallpaper: { type: 'custom', value: '', customImageUrl: 'https://res.cloudinary.com/demo/image/upload/twotalk/user_another/image.jpg' } } }
   ]) {
     const response = await request('/preferences/me', 'PATCH', body);
     assert.equal(response.status, 400);

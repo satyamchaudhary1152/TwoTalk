@@ -402,6 +402,10 @@ function BlockedUsersSettings() {
 }
 
 function PrivacySettings() {
+  const {
+    setChatPreferences,
+    setChatPreferencesRevision
+  } = useAuthenticatedApp();
   const [preferences, setPreferences] = useState(null);
   const [loading, setLoading] = useState(true);
   const [savingField, setSavingField] = useState('');
@@ -415,7 +419,11 @@ function PrivacySettings() {
     setError('');
     api.get('/preferences/me')
       .then(({ preferences: saved }) => {
-        if (active) setPreferences(saved);
+        if (active) {
+          setPreferences(saved);
+          setChatPreferences(saved.chat);
+          setChatPreferencesRevision(saved.revision ?? 1);
+        }
       })
       .catch((loadError) => {
         if (active) setError(loadError.message || 'Privacy settings could not be loaded.');
@@ -437,11 +445,15 @@ function PrivacySettings() {
         revision: preferences.revision
       });
       setPreferences(updated);
+      setChatPreferences(updated.chat);
+      setChatPreferencesRevision(updated.revision ?? 1);
       setStatus('Privacy preference saved.');
     } catch (saveError) {
       try {
         const { preferences: latest } = await api.get('/preferences/me');
         setPreferences(latest);
+        setChatPreferences(latest.chat);
+        setChatPreferencesRevision(latest.revision ?? 1);
         if (saveError.status === 409) {
           setError('These settings changed in another session. The latest values are loaded; please reapply your change.');
         } else {
@@ -531,6 +543,179 @@ function PrivacySettings() {
   );
 }
 
+function ChatsSettings() {
+  const {
+    chatPreferences,
+    setChatPreferences,
+    chatPreferencesRevision,
+    setChatPreferencesRevision,
+    chatPreferencesLoaded
+  } = useAuthenticatedApp();
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const wallpaperPicker = useRef(null);
+  const savingRef = useRef(false);
+  const [wallpaperDraft, setWallpaperDraft] = useState(chatPreferences.wallpaper);
+
+  useEffect(() => {
+    setWallpaperDraft(chatPreferences.wallpaper);
+  }, [chatPreferences.wallpaper]);
+
+  const patterns = [
+    { id: 'dots', label: 'Soft dots', preview: 'radial-gradient(circle, rgba(103,88,145,.18) 1px, transparent 1.5px)' },
+    { id: 'waves', label: 'Quiet waves', preview: 'repeating-radial-gradient(circle at 0 0, transparent 0, transparent 18px, rgba(103,88,145,.12) 19px, transparent 20px)' },
+    { id: 'petals', label: 'Lavender petals', preview: 'radial-gradient(ellipse at 20% 30%, rgba(167,139,250,.18) 0 12%, transparent 13%), radial-gradient(ellipse at 80% 70%, rgba(244,114,182,.12) 0 12%, transparent 13%)' }
+  ];
+  const colors = [
+    { value: '#f7f5fb', label: 'Cloud' },
+    { value: '#eef7f3', label: 'Mint' },
+    { value: '#edf3fb', label: 'Sky' },
+    { value: '#fff3ee', label: 'Peach' },
+    { value: '#f3efff', label: 'Lavender' }
+  ];
+
+  async function saveChat(patch) {
+    if (!chatPreferencesLoaded || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const { preferences } = await api.patch('/preferences/me', {
+        chat: patch,
+        revision: chatPreferencesRevision
+      });
+      setChatPreferences(preferences.chat);
+      setChatPreferencesRevision(preferences.revision);
+    } catch (error) {
+      try {
+        const { preferences: latest } = await api.get('/preferences/me');
+        setChatPreferences(latest.chat);
+        setChatPreferencesRevision(latest.revision ?? 1);
+        if (error.status === 409) toast.error('Settings changed in another session. The latest values are loaded.');
+        else toast.error(error.message);
+      } catch {
+        toast.error(error.message);
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  function selectWallpaper(wallpaper) {
+    setWallpaperDraft(wallpaper);
+  }
+
+  async function applyWallpaper() {
+    await saveChat({ wallpaper: wallpaperDraft });
+  }
+
+  async function resetWallpaper() {
+    const wallpaper = { type: 'default', value: '', customImageUrl: '' };
+    setWallpaperDraft(wallpaper);
+    await saveChat({ wallpaper });
+  }
+
+  async function uploadWallpaper(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast.error('Choose a JPG, PNG, or WebP image.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Wallpaper images must be 5 MB or smaller.');
+      event.target.value = '';
+      return;
+    }
+    setUploading(true);
+    try {
+      const { image } = await api.upload('/uploads/image', file);
+      selectWallpaper({ type: 'custom', value: '', customImageUrl: image.url });
+      toast.success('Wallpaper uploaded. Preview it, then apply.');
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setUploading(false);
+      event.target.value = '';
+    }
+  }
+
+  const previewStyle = wallpaperDraft.type === 'custom'
+    ? { backgroundImage: `url("${wallpaperDraft.customImageUrl}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    : wallpaperDraft.type === 'solid'
+      ? { background: wallpaperDraft.value }
+      : wallpaperDraft.type === 'pattern'
+        ? { background: patterns.find((item) => item.id === wallpaperDraft.value)?.preview ?? '#f7f5fb' }
+        : {};
+
+  return (
+    <>
+      <div className="settings-panel">
+        <div className="settings-panel-heading"><div><span className="settings-kicker">CHAT WALLPAPER</span><h2>Conversation background</h2><p>Choose a wallpaper for your chats on every device.</p></div><span className="settings-panel-icon"><Palette size={20} /></span></div>
+        <div className="chat-wallpaper-preview" style={previewStyle} aria-label="Wallpaper preview">
+          <div><span /><p>Hello there</p></div>
+        </div>
+        <div className="chat-wallpaper-section">
+          <strong>Preset colors</strong>
+          <div className="chat-wallpaper-swatches" role="radiogroup" aria-label="Wallpaper colors">
+            {colors.map((color) => (
+              <button key={color.value} type="button" role="radio" aria-checked={wallpaperDraft.type === 'solid' && wallpaperDraft.value === color.value} title={color.label} className={wallpaperDraft.type === 'solid' && wallpaperDraft.value === color.value ? 'is-selected' : ''} style={{ background: color.value }} onClick={() => selectWallpaper({ type: 'solid', value: color.value, customImageUrl: '' })}>
+                <span className="settings-sr-only">{color.label}</span>
+              </button>
+            ))}
+            <button type="button" role="radio" aria-checked={wallpaperDraft.type === 'default'} className={wallpaperDraft.type === 'default' ? 'is-selected wallpaper-default' : 'wallpaper-default'} onClick={() => selectWallpaper({ type: 'default', value: '', customImageUrl: '' })}>Default</button>
+          </div>
+        </div>
+        <div className="chat-wallpaper-section">
+          <strong>Patterns</strong>
+          <div className="chat-wallpaper-patterns">
+            {patterns.map((pattern) => (
+              <button key={pattern.id} type="button" role="radio" aria-checked={wallpaperDraft.type === 'pattern' && wallpaperDraft.value === pattern.id} className={wallpaperDraft.type === 'pattern' && wallpaperDraft.value === pattern.id ? 'is-selected' : ''} onClick={() => selectWallpaper({ type: 'pattern', value: pattern.id, customImageUrl: '' })}>
+                <span style={{ background: pattern.preview }} />
+                <small>{pattern.label}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="chat-wallpaper-actions">
+          <button type="button" className="settings-secondary-button" onClick={() => wallpaperPicker.current?.click()} disabled={!chatPreferencesLoaded || uploading || saving}><ImagePlus size={17} />{uploading ? 'Uploading…' : 'Upload image'}</button>
+          <input ref={wallpaperPicker} hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadWallpaper} />
+          <button type="button" className="settings-secondary-button" onClick={resetWallpaper} disabled={!chatPreferencesLoaded || saving}>Reset</button>
+          <button type="button" className="settings-primary-button" onClick={applyWallpaper} disabled={!chatPreferencesLoaded || saving || uploading}>{saving ? 'Saving…' : <><Check size={17} /> Apply wallpaper</>}</button>
+        </div>
+      </div>
+      <div className="settings-panel">
+        <div className="settings-panel-heading"><div><span className="settings-kicker">MESSAGE BEHAVIOR</span><h2>Messaging</h2></div></div>
+        <label className="settings-privacy-row settings-privacy-checkbox">
+          <span><strong>Enter to send</strong><small>Send with Enter. Turn off to use Enter for a new line; Shift + Enter always adds a line.</small></span>
+          <input type="checkbox" checked={chatPreferences.messages.enterToSend} disabled={!chatPreferencesLoaded || saving} onChange={(event) => saveChat({ messages: { enterToSend: event.target.checked } })} />
+        </label>
+        <label className="settings-privacy-row settings-privacy-checkbox">
+          <span><strong>Link previews</strong><small>Add a safe link summary for URLs in messages. URLs remain clickable when previews are off.</small></span>
+          <input type="checkbox" checked={chatPreferences.messages.linkPreviews} disabled={!chatPreferencesLoaded || saving} onChange={(event) => saveChat({ messages: { linkPreviews: event.target.checked } })} />
+        </label>
+        <label className="settings-privacy-row settings-privacy-checkbox">
+          <span><strong>Message timestamps</strong><small>Show the send time below each message.</small></span>
+          <input type="checkbox" checked={chatPreferences.messages.showTimestamps} disabled={!chatPreferencesLoaded || saving} onChange={(event) => saveChat({ messages: { showTimestamps: event.target.checked } })} />
+        </label>
+      </div>
+      <div className="settings-panel">
+        <div className="settings-panel-heading"><div><span className="settings-kicker">MEDIA</span><h2>Downloads and previews</h2></div></div>
+        <label className="settings-privacy-row settings-privacy-checkbox">
+          <span><strong>Auto-load received images</strong><small>Load Cloudinary images automatically. Turning this off keeps them unloaded until you tap.</small></span>
+          <input type="checkbox" checked={chatPreferences.media.autoDownloadImages} disabled={!chatPreferencesLoaded || saving} onChange={(event) => saveChat({ media: { autoDownloadImages: event.target.checked } })} />
+        </label>
+        <label className="settings-privacy-row settings-privacy-checkbox">
+          <span><strong>Save received media</strong><small>Allow download controls in the image viewer. Device saving follows browser permission.</small></span>
+          <input type="checkbox" checked={chatPreferences.media.saveReceivedMedia} disabled={!chatPreferencesLoaded || saving} onChange={(event) => saveChat({ media: { saveReceivedMedia: event.target.checked } })} />
+        </label>
+        <SettingsRow icon={Info} title="Videos and documents" description="This build currently sends only images, so video and document download preferences are reserved for future media support." />
+      </div>
+    </>
+  );
+}
+
 function MusicSettings() {
   return (
     <div className="settings-syncplay-card">
@@ -567,15 +752,7 @@ case 'notifications':
 case 'appearance':
   return <AppearanceSettings theme={theme} onThemeChange={onThemeChange} />;
     case 'chats':
-      return (
-        <div className="settings-panel">
-          <div className="settings-panel-heading"><div><span className="settings-kicker">CONVERSATION TOOLS</span><h2>Chat preferences</h2><p>Core conversation features remain available without extra settings.</p></div><span className="settings-panel-icon"><MessageCircle size={20} /></span></div>
-          <SettingsRow icon={MessageCircle} title="Replies and editing" description="Reply to messages and edit your own text messages from the conversation." />
-          <SettingsRow icon={Database} title="History and pagination" description="Conversation history loads as you scroll; your existing history controls remain unchanged." />
-          <SettingsRow icon={ImagePlus} title="Shared images" description="Image previews and uploads continue to use your existing conversation tools." />
-          <SettingsRow icon={Pin} title="Pinned conversations" description="Pins are stored on this device only and are not synced across devices." />
-        </div>
-      );
+      return <ChatsSettings />;
     case 'music-syncplay':
       return <MusicSettings />;
     case 'security':

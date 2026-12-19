@@ -19,10 +19,10 @@ export function ensureCloudinaryConfigured() {
   }
 }
 
-export function uploadImage(buffer) {
+export function uploadImage(buffer, userId) {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream({
-      folder: 'twotalk',
+      folder: `twotalk/user_${String(userId)}`,
       resource_type: 'image',
       transformation: [{ width: 2048, height: 2048, crop: 'limit' }]
     }, (error, result) => {

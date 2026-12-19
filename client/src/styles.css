@@ -1358,6 +1358,203 @@ body { font-size: var(--type-body); }
 .chat-frame .scroll-down-button {
   right: 28px;
   bottom: 82px;
+}
+
+.settings-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.chat-wallpaper-preview {
+  height: 180px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--surface-raised), var(--accent-soft));
+  background-size: cover;
+  box-shadow: inset 0 0 40px rgba(60, 45, 90, .05);
+}
+
+.chat-wallpaper-preview > div {
+  width: min(76%, 330px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 7px;
+}
+
+.chat-wallpaper-preview span {
+  width: 92px;
+  height: 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .7);
+}
+
+.chat-wallpaper-preview p {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 12px 12px 4px 12px;
+  background: var(--bubble-own);
+  color: #fff;
+  font-size: 11px;
+  box-shadow: 0 4px 12px rgba(38, 30, 68, .12);
+}
+
+.chat-wallpaper-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.chat-wallpaper-section > strong {
+  font-size: 11px;
+}
+
+.chat-wallpaper-swatches,
+.chat-wallpaper-patterns,
+.chat-wallpaper-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.chat-wallpaper-swatches button {
+  width: 44px;
+  height: 44px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: pointer;
+}
+
+.chat-wallpaper-swatches button.is-selected,
+.chat-wallpaper-patterns button.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.chat-wallpaper-swatches .wallpaper-default {
+  width: auto;
+  padding: 0 12px;
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 10px;
+}
+
+.chat-wallpaper-patterns button {
+  min-width: 118px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.chat-wallpaper-patterns button > span {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background-size: cover;
+}
+
+.chat-wallpaper-patterns small {
+  max-width: 70px;
+  font-size: 9px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.chat-wallpaper-actions {
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+.chat-wallpaper-actions .settings-primary-button {
+  width: auto;
+  margin: 0;
+}
+
+.message-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.message-link-preview {
+  max-width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+.message-link-preview small {
+  color: var(--muted);
+  font-size: 7px;
+  letter-spacing: .12em;
+}
+
+.message-link-preview strong {
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-media-load {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .chat-wallpaper-preview {
+    height: 150px;
+  }
+
+  .chat-wallpaper-patterns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chat-wallpaper-patterns button {
+    min-width: 0;
+  }
+
+  .chat-wallpaper-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .chat-wallpaper-actions .settings-primary-button {
+    grid-column: 1 / -1;
+  }
   color: var(--accent-bright);
 }
 

@@ -1,5 +1,16 @@
 import { UserPreferences } from '../models/UserPreferences.js';
 
+export const DEFAULT_CHAT_PREFERENCES = Object.freeze({
+  wallpaper: Object.freeze({ type: 'default', value: '', customImageUrl: '' }),
+  messages: Object.freeze({ enterToSend: true, linkPreviews: true, showTimestamps: true }),
+  media: Object.freeze({
+    autoDownloadImages: true,
+    autoDownloadVideos: false,
+    autoDownloadDocuments: false,
+    saveReceivedMedia: true
+  })
+});
+
 export const DEFAULT_PRIVACY = Object.freeze({
   phoneVisibility: 'everyone',
   phoneDiscovery: 'existing_behavior',
@@ -21,6 +32,11 @@ const visibleFields = {
 function effectivePreferences(document) {
   return {
     privacy: { ...DEFAULT_PRIVACY, ...(document?.privacy ?? {}) },
+    chat: {
+      wallpaper: { ...DEFAULT_CHAT_PREFERENCES.wallpaper, ...(document?.chat?.wallpaper ?? {}) },
+      messages: { ...DEFAULT_CHAT_PREFERENCES.messages, ...(document?.chat?.messages ?? {}) },
+      media: { ...DEFAULT_CHAT_PREFERENCES.media, ...(document?.chat?.media ?? {}) }
+    },
     revision: document?.revision ?? 1,
     schemaVersion: document?.schemaVersion ?? 1
   };
@@ -28,7 +44,7 @@ function effectivePreferences(document) {
 
 export async function getEffectivePreferences(userId) {
   const document = await UserPreferences.findOne({ user: userId })
-    .select('privacy revision schemaVersion')
+    .select('privacy chat revision schemaVersion')
     .lean();
   return effectivePreferences(document);
 }
@@ -37,7 +53,7 @@ export async function getEffectivePreferencesForUsers(userIds) {
   const ids = [...new Set(userIds.map(String))];
   if (!ids.length) return new Map();
   const documents = await UserPreferences.find({ user: { $in: ids } })
-    .select('user privacy revision schemaVersion')
+    .select('user privacy chat revision schemaVersion')
     .lean();
   const byUser = new Map(documents.map((document) => [String(document.user), document]));
   return new Map(ids.map((id) => [id, effectivePreferences(byUser.get(id))]));

@@ -27,7 +27,7 @@ router.post('/image', authenticate, upload.single('image'), async (req, res, nex
     if (!hasAllowedImageSignature(req.file.buffer, req.file.mimetype)) {
       return res.status(415).json({ error: 'The uploaded file is not a supported image.' });
     }
-    const uploaded = await uploadImage(req.file.buffer);
+    const uploaded = await uploadImage(req.file.buffer, req.user._id);
     res.status(201).json({ image: uploaded });
   } catch (error) {
     next(error);

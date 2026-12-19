@@ -16,6 +16,7 @@ import { api } from '../services/api';
 import { reconcileConversationHistoryCutoff } from '../utils/conversationHistoryCutoff';
 import { createConversationRequestGuard } from '../utils/conversationRequestGuard';
 import { matchesSwipeGesture } from '../utils/messageSwipeGesture';
+import { shouldSendOnEnter } from '../utils/messageKeyboard';
 
 const QUICK_REACTIONS = ['❤️', '😂', '😍', '👍', '😢', '🔥', '👏'];
 const MAX_IMAGE_SIZE_MB = Number(import.meta.env.VITE_MAX_IMAGE_SIZE_MB) || 5;
@@ -102,6 +103,29 @@ function sortAndMerge(current, incoming) {
   return [...next.values()].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
 }
 
+function renderTextWithLinks(text, linkPreviews) {
+  const urlPattern = /https?:\/\/[^\s]+/gi;
+  const parts = [];
+  let lastIndex = 0;
+  for (const match of text.matchAll(urlPattern)) {
+    if (match.index > lastIndex) parts.push(text.slice(lastIndex, match.index));
+    const rawUrl = match[0].replace(/[),.!?]+$/, '');
+    const trailing = match[0].slice(rawUrl.length);
+    let hostname = '';
+    try { hostname = new URL(rawUrl).hostname; } catch { hostname = ''; }
+    parts.push(
+      <span key={`${match.index}-${rawUrl}`}>
+        <a className="message-link" href={rawUrl} target="_blank" rel="noopener noreferrer">{rawUrl}</a>
+        {linkPreviews && hostname && <span className="message-link-preview"><small>LINK PREVIEW</small><strong>{hostname}</strong></span>}
+        {trailing}
+      </span>
+    );
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < text.length) parts.push(text.slice(lastIndex));
+  return parts;
+}
+
 export default function ChatPage() {
   const { user } = useAuth();
   const {
@@ -111,6 +135,7 @@ export default function ChatPage() {
     socket,
     connected,
     theme,
+    chatPreferences,
     openSettings,
     updateLatestMessage,
     refreshConversation,
@@ -148,6 +173,7 @@ export default function ChatPage() {
   const [partnerBlocked, setPartnerBlocked] = useState(false);
   const [blockConfirmation, setBlockConfirmation] = useState(null);
   const [blockBusy, setBlockBusy] = useState(false);
+  const [loadedMediaIds, setLoadedMediaIds] = useState(() => new Set());
   const hasDraft = text.length > 0;
   const messagesRef = useRef([]);
   const scrollRef = useRef(null);
@@ -990,9 +1016,22 @@ export default function ChatPage() {
     return <main className="app-loading"><span className="spinner" />Loading your messages…</main>;
   }
 
+  const wallpaper = chatPreferences?.wallpaper ?? { type: 'default', value: '', customImageUrl: '' };
+  const wallpaperStyle = wallpaper.type === 'custom' && wallpaper.customImageUrl
+    ? { '--chat-canvas': `url("${wallpaper.customImageUrl}") center / cover no-repeat fixed` }
+    : wallpaper.type === 'solid' && /^#[0-9a-f]{6}$/i.test(wallpaper.value)
+      ? { '--chat-canvas': wallpaper.value }
+      : wallpaper.type === 'pattern'
+        ? { '--chat-canvas': {
+          dots: 'radial-gradient(circle, rgba(103,88,145,.16) 1px, transparent 1.5px) 0 0 / 18px 18px',
+          waves: 'repeating-radial-gradient(circle at 0 0, transparent 0, transparent 18px, rgba(103,88,145,.12) 19px, transparent 20px)',
+          petals: 'radial-gradient(ellipse at 20% 30%, rgba(167,139,250,.18) 0 12%, transparent 13%), radial-gradient(ellipse at 80% 70%, rgba(244,114,182,.12) 0 12%, transparent 13%)'
+        }[wallpaper.value] ?? 'transparent' }
+        : { '--chat-canvas': 'transparent' };
+
   return (
     <>
-    <main className="workspace-chat">
+    <main className="workspace-chat" style={wallpaperStyle}>
       <div className="app-frame chat-frame">
         <header className="chat-header">
           <div className="header-brand"><span className="brand-mark"><MessageCircle size={17} fill="currentColor" /></span><span>twotalk<span className="brand-dot">.</span></span></div>
@@ -1139,13 +1178,27 @@ export default function ChatPage() {
                             <span><strong>{callLogLabel(message)}</strong><small>{message.callStatus === 'missed' ? 'Give them a little ring back' : 'A private call between you two'}</small></span>
                           </div>
                           : message.type === 'image'
-                          ? <button className="message-image-button" onClick={() => setImageViewer(message.imageUrl)} aria-label="Open shared image"><img src={message.imageUrl} alt="Shared in your conversation" loading="lazy" /></button>
+                          ? chatPreferences.media.autoDownloadImages || loadedMediaIds.has(message._id)
+                            ? <button className="message-image-button" onClick={() => setImageViewer(message.imageUrl)} aria-label="Open shared image"><img src={message.imageUrl} alt="Shared in your conversation" loading="lazy" /></button>
+                            : <button type="button" className="message-media-load" onClick={() => setLoadedMediaIds((current) => new Set(current).add(message._id))}>Load image</button>
                           : <p className={emojiClass}>{emojiClass
                             ? <span className={`emoji-motion-wrap ${emojiMotion}`}>{message.text}</span>
-                            : message.text}</p>}
-                        {message.text && message.type === 'image' && <p className="image-caption">{message.text}</p>}
+                            : renderTextWithLinks(message.text, chatPreferences.messages.linkPreviews)}</p>}
+                        {message.text && message.type === 'image' && <p className="image-caption">{renderTextWithLinks(message.text, chatPreferences.messages.linkPreviews)}</p>}
                         {reactionSummary.length > 0 && <div className="reaction-list">{reactionSummary.map((reaction) => <button key={`${reaction.emoji}-${reaction.count}`} className={myReaction === reaction.emoji ? 'reaction-selected' : ''} aria-pressed={myReaction === reaction.emoji} aria-label={`React with ${reaction.emoji}, ${reaction.count} ${reaction.count === 1 ? 'reaction' : 'reactions'}`} onClick={() => setReaction(message, reaction.emoji)}><span className="reaction-emoji">{reaction.emoji}</span><span>{reaction.count}</span></button>)}</div>}
-                        <div className={`message-meta ${own ? 'meta-own' : ''}`}>{message.isEdited && <span className="edited-label">Edited</span>}<time>{timeLabel(message.createdAt)}</time>{own && (message.pending ? <span className="receipt-pending">Sending…</span> : message.failed ? <button className="message-retry" onClick={() => retryText(message)} disabled={!connected}>Retry</button> : message.status === 'read' ? <CheckCheck size={14} className="receipt-read" /> : message.status === 'delivered' ? <CheckCheck size={14} /> : <Check size={14} />)}</div>
+                        <div className={`message-meta ${own ? 'meta-own' : ''}`}>
+                          {message.isEdited && <span className="edited-label">Edited</span>}
+                          {chatPreferences.messages.showTimestamps && <time>{timeLabel(message.createdAt)}</time>}
+                          {own && (message.pending
+                            ? <span className="receipt-pending">Sending…</span>
+                            : message.failed
+                              ? <button className="message-retry" onClick={() => retryText(message)} disabled={!connected}>Retry</button>
+                              : message.status === 'read'
+                                ? <CheckCheck size={14} className="receipt-read" />
+                                : message.status === 'delivered'
+                                  ? <CheckCheck size={14} />
+                                  : <Check size={14} />)}
+                        </div>
                       </article>
                     </div>
                   </div>
@@ -1189,7 +1242,13 @@ export default function ChatPage() {
                 event.target.style.height = `${Math.min(event.target.scrollHeight, 132)}px`;
               }}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
+                if (shouldSendOnEnter({
+                  key: event.key,
+                  shiftKey: event.shiftKey,
+                  ctrlKey: event.ctrlKey,
+                  metaKey: event.metaKey,
+                  enterToSend: chatPreferences.messages.enterToSend
+                })) {
                   event.preventDefault();
                   sendText(event);
                 }
@@ -1222,7 +1281,7 @@ export default function ChatPage() {
       </div>}
       {imageViewer && <div className="image-viewer" onClick={() => setImageViewer(null)} role="presentation">
         <button className="icon-button viewer-close" aria-label="Close image" onClick={() => setImageViewer(null)}><X size={22} /></button>
-        <a className="viewer-download" href={imageViewer.replace('/image/upload/', '/image/upload/fl_attachment/')} download onClick={(event) => event.stopPropagation()}>Download</a>
+        {chatPreferences.media.saveReceivedMedia && <a className="viewer-download" href={imageViewer.replace('/image/upload/', '/image/upload/fl_attachment/')} download onClick={(event) => event.stopPropagation()}>Download</a>}
         <img src={imageViewer} alt="Shared full size" onClick={(event) => event.stopPropagation()} />
       </div>}
       {headerMenu && (

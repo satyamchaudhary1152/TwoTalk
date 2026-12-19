@@ -13,6 +13,25 @@ const privacySchema = new mongoose.Schema({
   readReceipts: { type: Boolean, default: true }
 }, { _id: false, strict: 'throw' });
 
+const wallpaperSchema = new mongoose.Schema({
+  type: { type: String, enum: ['default', 'solid', 'pattern', 'custom'], default: 'default' },
+  value: { type: String, default: '' },
+  customImageUrl: { type: String, default: '' }
+}, { _id: false, strict: 'throw' });
+
+const messagesSchema = new mongoose.Schema({
+  enterToSend: { type: Boolean, default: true },
+  linkPreviews: { type: Boolean, default: true },
+  showTimestamps: { type: Boolean, default: true }
+}, { _id: false, strict: 'throw' });
+
+const mediaSchema = new mongoose.Schema({
+  autoDownloadImages: { type: Boolean, default: true },
+  autoDownloadVideos: { type: Boolean, default: false },
+  autoDownloadDocuments: { type: Boolean, default: false },
+  saveReceivedMedia: { type: Boolean, default: true }
+}, { _id: false, strict: 'throw' });
+
 const userPreferencesSchema = new mongoose.Schema({
   user: {
     type: mongoose.Schema.Types.ObjectId,
@@ -22,6 +41,11 @@ const userPreferencesSchema = new mongoose.Schema({
     index: true
   },
   privacy: { type: privacySchema, default: () => ({}) },
+  chat: {
+    wallpaper: { type: wallpaperSchema, default: () => ({}) },
+    messages: { type: messagesSchema, default: () => ({}) },
+    media: { type: mediaSchema, default: () => ({}) }
+  },
   revision: { type: Number, min: 1, default: 1, validate: Number.isInteger },
   schemaVersion: { type: Number, min: 1, default: 1, validate: Number.isInteger }
 }, {

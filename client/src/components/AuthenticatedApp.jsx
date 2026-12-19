@@ -36,6 +36,13 @@ export default function AuthenticatedApp() {
   const [socket, setSocket] = useState(null);
   const [connected, setConnected] = useState(false);
   const [theme, setTheme] = useState(getSavedTheme);
+  const [chatPreferences, setChatPreferences] = useState({
+    wallpaper: { type: 'default', value: '', customImageUrl: '' },
+    messages: { enterToSend: true, linkPreviews: true, showTimestamps: true },
+    media: { autoDownloadImages: true, autoDownloadVideos: false, autoDownloadDocuments: false, saveReceivedMedia: true }
+  });
+  const [chatPreferencesRevision, setChatPreferencesRevision] = useState(1);
+  const [chatPreferencesLoaded, setChatPreferencesLoaded] = useState(false);
   const partner = conversation?.otherUser ?? null;
   const conversationRef = useRef(conversation);
   const conversationsRef = useRef(conversations);
@@ -49,6 +56,21 @@ export default function AuthenticatedApp() {
   conversationsRef.current = conversations;
   activeConversationRef.current = activeConversationId;
   navigateRef.current = navigate;
+
+  useEffect(() => {
+    let active = true;
+    api.get('/preferences/me')
+      .then(({ preferences }) => {
+        if (!active) return;
+        setChatPreferences(preferences.chat);
+        setChatPreferencesRevision(preferences.revision ?? 1);
+        setChatPreferencesLoaded(true);
+      })
+      .catch(() => {
+        if (active) setChatPreferencesLoaded(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const refreshConversation = useCallback(async () => {
     setConversationLoading(true);
@@ -504,6 +526,11 @@ export default function AuthenticatedApp() {
     activeConversationId,
     theme,
     setTheme,
+    chatPreferences,
+    setChatPreferences,
+    chatPreferencesRevision,
+    setChatPreferencesRevision,
+    chatPreferencesLoaded,
     openSettings,
     callControls,
     syncPlay
@@ -520,6 +547,9 @@ export default function AuthenticatedApp() {
     connected,
     activeConversationId,
     theme,
+    chatPreferences,
+    chatPreferencesRevision,
+    chatPreferencesLoaded,
     openSettings,
     callControls,
     syncPlay
