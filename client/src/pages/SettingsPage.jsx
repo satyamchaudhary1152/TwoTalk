@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Check, ChevronRight, CircleHelp, Database, Headphones,
   ImagePlus, Info, LockKeyhole, LogOut, MessageCircle, Music, Palette, Pin,
-  Pause, Play, Search, Shield, SkipBack, SkipForward, UserRound
+  Pause, Play, Search, Shield, SkipBack, SkipForward, UserRound, UserRoundX
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import appPackage from '../../package.json';
@@ -261,6 +261,146 @@ function NotificationSettings({ userId }) {
   );
 }
 
+function BlockedUsersSettings() {
+  const [blockedUsers, setBlockedUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    setLoading(true);
+    setError('');
+
+    api.get('/blocked-users')
+      .then(({ blockedUsers: users }) => {
+        if (active) {
+          setBlockedUsers(users ?? []);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message || 'Could not load blocked users.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
+
+  async function unblockUser(userId) {
+    if (busyId) return;
+
+    setBusyId(userId);
+
+    try {
+      await api.delete(`/blocked-users/${userId}`);
+
+      setBlockedUsers((current) =>
+        current.filter(
+          (item) => item.blockedUserId?._id !== userId
+        )
+      );
+
+      toast.success('User unblocked successfully');
+    } catch (err) {
+      toast.error(err.message || 'Could not unblock user.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  return (
+    <div className="settings-panel">
+      <div className="settings-panel-heading">
+        <div>
+          <span className="settings-kicker">BLOCKED ACCOUNTS</span>
+          <h2>Blocked users</h2>
+          <p>Manage the accounts you have blocked.</p>
+        </div>
+
+        <span className="settings-panel-icon">
+          <UserRoundX size={20} />
+        </span>
+      </div>
+
+      {loading ? (
+        <p className="settings-inline-status" role="status">
+          Loading blocked users…
+        </p>
+      ) : error ? (
+        <>
+          <p className="settings-inline-status" role="alert">
+            {error}
+          </p>
+
+          <button
+            type="button"
+            className="settings-secondary-button"
+            onClick={() => setReloadKey((key) => key + 1)}
+          >
+            Try again
+          </button>
+        </>
+      ) : blockedUsers.length === 0 ? (
+        <div className="settings-note">
+          <Shield size={18} />
+          <p>You have not blocked anyone.</p>
+        </div>
+      ) : (
+        <div className="settings-privacy-list">
+          {blockedUsers.map((item) => {
+            const blockedUser = item.blockedUserId;
+
+            if (!blockedUser?._id) return null;
+
+            return (
+              <div
+                key={item._id}
+                className="settings-info-row"
+              >
+                <Avatar user={blockedUser} size="md" />
+
+                <span className="settings-info-copy">
+                  <strong>
+                    {blockedUser.displayName || blockedUser.username}
+                  </strong>
+
+                  <small>
+                    @{blockedUser.username}
+                  </small>
+                </span>
+
+                <button
+                  type="button"
+                  className="settings-secondary-button"
+                  disabled={Boolean(busyId)}
+                  onClick={() => unblockUser(blockedUser._id)}
+                >
+                  {busyId === blockedUser._id
+                    ? 'Unblocking…'
+                    : 'Unblock'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <p className="settings-field-note">
+        Unblocking an account allows communication again,
+        unless the other person has also blocked you.
+      </p>
+    </div>
+  );
+}
+
 function PrivacySettings() {
   const [preferences, setPreferences] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -414,11 +554,18 @@ function CategoryContent({ category, user, onUserUpdated, theme, onThemeChange, 
     case 'account':
       return <ProfileSettings user={user} onUserUpdated={onUserUpdated} />;
     case 'privacy':
-      return <PrivacySettings />;
-    case 'notifications':
-      return <NotificationSettings userId={user._id} />;
-    case 'appearance':
-      return <AppearanceSettings theme={theme} onThemeChange={onThemeChange} />;
+  return (
+    <>
+      <PrivacySettings />
+      <BlockedUsersSettings />
+    </>
+  );
+
+case 'notifications':
+  return <NotificationSettings userId={user._id} />;
+
+case 'appearance':
+  return <AppearanceSettings theme={theme} onThemeChange={onThemeChange} />;
     case 'chats':
       return (
         <div className="settings-panel">

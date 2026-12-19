@@ -144,12 +144,49 @@ export default function ChatPage() {
   const [actionMenu, setActionMenu] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [headerMenu, setHeaderMenu] = useState(null);
+  const [partnerBlocked, setPartnerBlocked] = useState(false);
+  const [blockConfirmation, setBlockConfirmation] = useState(null);
+  const [blockBusy, setBlockBusy] = useState(false);
   const hasDraft = text.length > 0;
   const messagesRef = useRef([]);
   const scrollRef = useRef(null);
   const bottomRef = useRef(null);
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
+
+  useEffect(() => {
+  if (!partner?._id) {
+    setPartnerBlocked(false);
+    return;
+  }
+
+  let active = true;
+  setPartnerBlocked(false);
+
+  async function loadBlockStatus() {
+    try {
+      const { blockedUsers } = await api.get('/blocked-users');
+
+      if (!active) return;
+
+      setPartnerBlocked(
+        blockedUsers.some((entry) =>
+          String(entry.blockedUserId?._id ?? entry.blockedUserId)
+          === String(partner._id)
+        )
+      );
+    } catch (error) {
+      if (active) toast.error(`Could not load block status: ${error.message}`);
+    }
+  }
+
+  loadBlockStatus();
+
+  return () => {
+    active = false;
+  };
+}, [partner?._id]);
 
   useEffect(() => {
     const closeUpdatedProfile = (event) => {
@@ -869,7 +906,46 @@ export default function ChatPage() {
     }
   }
 
+  async function handleBlockAction() {
+  if (!blockConfirmation || !partner?._id) return;
+
+  const action = blockConfirmation.action;
+
+  setBlockBusy(true);
+
+  try {
+    if (action === 'block') {
+      await api.post(`/blocked-users/${partner._id}`);
+      setPartnerBlocked(true);
+      toast.success(`${partner.displayName ?? 'User'} blocked successfully`);
+    } else {
+      await api.delete(`/blocked-users/${partner._id}`);
+      setPartnerBlocked(false);
+      toast.success(`${partner.displayName ?? 'User'} unblocked successfully`);
+    }
+
+    setBlockConfirmation(null);
+  } catch (error) {
+    toast.error(error.message);
+  } finally {
+    setBlockBusy(false);
+  }
+}
+
   const selectedMenuMessage = messages.find((message) => message._id === actionMenu?.messageId);
+  const headerMenuItems = [
+  {
+    label: 'Settings',
+    onSelect: openSettings
+  },
+  {
+    label: partnerBlocked ? 'Unblock User' : 'Block User',
+    danger: !partnerBlocked,
+    onSelect: () => setBlockConfirmation({
+      action: partnerBlocked ? 'unblock' : 'block'
+    })
+  }
+];
   const messageMenuItems = [
     ...(selectedMenuMessage && selectedMenuMessage.type !== 'call' ? [{
       label: 'Reply',
@@ -947,7 +1023,21 @@ export default function ChatPage() {
             </button>
             <button type="button" className="icon-button call-header-button" aria-label="Start audio call" title="Start audio call" onClick={() => callControls.startCall('audio')} disabled={!connected || Boolean(callControls.call) || !partner}><Phone size={17} /></button>
             <button type="button" className="icon-button call-header-button" aria-label="Start video call" title="Start video call" onClick={() => callControls.startCall('video')} disabled={!connected || Boolean(callControls.call) || !partner}><Video size={17} /></button>
-            <button className="icon-button" aria-label="Open settings" onClick={openSettings}><MoreHorizontal size={22} /></button>
+            <button
+  type="button"
+  className="icon-button"
+  aria-label="Chat options"
+  aria-haspopup="menu"
+  aria-expanded={Boolean(headerMenu)}
+  onClick={(event) => {
+    const { clientX, clientY } = event;
+    setHeaderMenu({
+      position: getMenuPosition(clientX, clientY, headerMenuItems.length)
+    });
+  }}
+>
+  <MoreHorizontal size={22} />
+</button>
           </div>
         </header>
 
@@ -1135,6 +1225,13 @@ export default function ChatPage() {
         <a className="viewer-download" href={imageViewer.replace('/image/upload/', '/image/upload/fl_attachment/')} download onClick={(event) => event.stopPropagation()}>Download</a>
         <img src={imageViewer} alt="Shared full size" onClick={(event) => event.stopPropagation()} />
       </div>}
+      {headerMenu && (
+  <ContextMenu
+    items={headerMenuItems}
+    position={headerMenu.position}
+    onClose={() => setHeaderMenu(null)}
+  />
+)}
       {actionMenu && (
         <ContextMenu items={messageMenuItems} position={actionMenu.position} onClose={closeActionMenu} />
       )}
@@ -1142,10 +1239,34 @@ export default function ChatPage() {
         <ConfirmDialog
           {...messageConfirmation}
           busy={deleting}
+          busyLabel='Deleting...'
           onConfirm={deleteSelectedMessage}
           onCancel={() => !deleting && setConfirmation(null)}
         />
       )}
+      {blockConfirmation && (
+  <ConfirmDialog
+    title={
+      blockConfirmation.action === 'block'
+        ? 'Block this user?'
+        : 'Unblock this user?'
+    }
+    message={
+      blockConfirmation.action === 'block'
+        ? `You will no longer be able to exchange messages or calls with ${partner?.displayName ?? 'this user'}.`
+        : `${partner?.displayName ?? 'This user'} will be allowed to contact you again.`
+    }
+    confirmLabel={
+      blockConfirmation.action === 'block' ? 'Block User' : 'Unblock User'
+    }
+    busy={blockBusy}
+    busyLabel={
+      blockConfirmation.action === 'block' ? 'Blocking…' : 'Unblocking…'
+    }
+    onConfirm={handleBlockAction}
+    onCancel={() => !blockBusy && setBlockConfirmation(null)}
+  />
+)}
       {uploadProgress !== null && imagePreview && <div className="upload-status"><span className="spinner small" /> Uploading your photo · {uploadProgress}%</div>}
     </main>
     {photoUser && <ProfilePhotoViewer user={photoUser} onClose={() => setPhotoUser(null)} />}

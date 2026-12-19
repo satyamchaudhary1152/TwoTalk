@@ -5,6 +5,7 @@ import { Message } from '../models/Message.js';
 import { createCallMessage, serializeMessageWithReply } from '../services/messages.js';
 import { isMessageVisibleToUser } from '../services/messageVisibility.js';
 import { getEffectivePreferences, serializeUserForViewer } from '../services/privacy.js';
+import { isBlockedBetween } from '../services/blocking.js';
 
 const activeCalls = new Map();
 const userRoom = (userId) => `user:${userId}`;
@@ -117,6 +118,21 @@ export function registerCallHandlers({ io, socket, user, isUserConnected, getAct
     }
     const conversationId = String(conversation._id);
     const calleeId = otherParticipant(conversation, userId);
+    try {
+      if (await isBlockedBetween(userId, calleeId)) {
+        acknowledge(callback, {
+          ok: false,
+          error: 'The call could not be started.'
+        });
+        return;
+      }
+    } catch {
+      acknowledge(callback, {
+        ok: false,
+        error: 'The call could not be started.'
+      });
+      return;
+    }
     const existing = activeCalls.get(conversationId);
     const busy = userHasActiveCall(userId) || userHasActiveCall(calleeId);
     if (busy || !isUserConnected(calleeId)) {

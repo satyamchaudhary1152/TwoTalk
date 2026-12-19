@@ -5,6 +5,7 @@ export default function ConfirmDialog({
   title,
   message,
   confirmLabel = 'Delete',
+  busyLabel = 'Processing...',
   busy = false,
   onConfirm,
   onCancel
@@ -56,7 +57,7 @@ export default function ConfirmDialog({
         <div className="deletion-confirm-actions">
           <button ref={cancelRef} type="button" className="deletion-cancel-button" onClick={onCancel} disabled={busy}>Cancel</button>
           <button type="button" className="deletion-confirm-button" onClick={onConfirm} disabled={busy}>
-            {busy ? 'Deleting…' : confirmLabel}
+            {busy ? busyLabel : confirmLabel}
           </button>
         </div>
       </section>

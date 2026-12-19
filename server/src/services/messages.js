@@ -4,6 +4,7 @@ import { nextMessageCreatedAt } from './conversation.js';
 import { isMessageVisibleToUser, visibleMessagesFilter } from './messageVisibility.js';
 import { enqueuePrivateMessageNotification } from './pushNotifications.js';
 import { canExposeReadReceipt } from './privacy.js';
+import { isBlockedBetween } from './blocking.js';
 
 async function queueMessageNotification(message, conversation) {
   try {
@@ -58,6 +59,17 @@ export async function createMessage({
   clientMessageId,
   status = 'sent'
 }) {
+
+  const recipientId = conversation.participants.find(
+    (id) => String(id) !== String(senderId)
+  );
+
+  if (recipientId && await isBlockedBetween(senderId, recipientId)) {
+    const error = new Error('Message could not be sent.');
+    error.status = 403;
+    throw error;
+  }
+
   const existing = await Message.findOne({ senderId, clientMessageId });
   if (existing) {
     if (String(existing.conversationId) === String(conversation._id)) {
