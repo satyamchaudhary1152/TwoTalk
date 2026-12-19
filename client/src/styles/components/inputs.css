@@ -1,0 +1,50 @@
+.login-form input,
+.text-field,
+.settings-field,
+.conversation-search,
+.new-chat-search,
+.syncplay-search input,
+.settings-search {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.login-form input,
+.text-field,
+.settings-field,
+.syncplay-search input,
+.settings-search {
+  min-height: 46px;
+  font-size: var(--type-body);
+}
+
+.conversation-search,
+.new-chat-search {
+  min-height: 48px;
+}
+
+.login-form input::placeholder,
+.conversation-search input::placeholder,
+.new-chat-search input::placeholder,
+.settings-search input::placeholder {
+  color: var(--muted-soft);
+}
+
+.login-form input:focus,
+.text-field:focus,
+.settings-field:focus,
+.conversation-search:focus-within,
+.new-chat-search:focus-within,
+.settings-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+.settings-privacy-checkbox input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
+}

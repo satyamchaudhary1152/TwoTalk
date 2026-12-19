@@ -1,0 +1,66 @@
+.call-overlay {
+  padding: var(--space-5);
+}
+
+.audio-call-card {
+  width: min(100%, 420px);
+  padding: clamp(28px, 5vw, 44px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  box-shadow: var(--shadow-dialog);
+}
+
+.audio-call-card h2 {
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1.65rem;
+  font-weight: 650;
+}
+
+.call-status-copy,
+.audio-call-card > .eyebrow,
+.call-private-note {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.call-control {
+  width: 68px;
+  min-height: 82px;
+  color: var(--text);
+}
+
+.call-control svg {
+  width: 56px;
+  height: 56px;
+  padding: 17px;
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.call-control span {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.call-control-muted svg,
+.call-control-end svg,
+.call-control-decline svg {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.call-control-accept svg {
+  background: var(--success);
+  color: var(--on-success);
+}
+
+.video-call-stage {
+  background: #101614;
+}
+
+.call-control:focus-visible,
+.video-call-stage button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}

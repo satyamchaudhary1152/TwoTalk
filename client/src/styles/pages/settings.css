@@ -1,0 +1,159 @@
+.settings-page {
+  background: var(--page);
+}
+
+.settings-page-header {
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.settings-page-header h1 {
+  margin-block: var(--space-1);
+}
+
+.settings-page-header p {
+  color: var(--muted);
+  font-size: var(--type-body);
+}
+
+.settings-back-button {
+  width: 44px;
+  height: 44px;
+  flex-basis: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.settings-profile-summary {
+  border: 1px solid var(--line);
+}
+
+.settings-category-grid {
+  gap: var(--space-3);
+}
+
+.settings-category-card {
+  min-height: 80px;
+  box-shadow: none;
+}
+
+.settings-category-copy strong {
+  color: var(--text);
+  font-size: var(--type-body);
+  font-weight: 600;
+}
+
+.settings-category-copy small {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.settings-category-icon,
+.settings-panel-icon,
+.settings-info-icon {
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+}
+
+.settings-category-content {
+  gap: var(--space-4);
+}
+
+.settings-panel {
+  padding: clamp(20px, 3vw, 28px);
+  border: 1px solid var(--line);
+}
+
+.settings-panel-heading {
+  margin-bottom: var(--space-4);
+}
+
+.settings-panel-heading h2 {
+  margin-block: var(--space-1);
+}
+
+.settings-panel-heading p {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.settings-info-row,
+.settings-privacy-row {
+  border-top-color: var(--line);
+}
+
+.settings-info-copy strong,
+.settings-privacy-row strong {
+  font-size: var(--type-body);
+}
+
+.settings-info-copy small,
+.settings-privacy-row small {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.settings-field-note,
+.settings-device-note {
+  color: var(--muted-soft);
+  font-size: var(--type-caption);
+  line-height: 1.55;
+}
+
+.settings-note,
+.settings-inline-status {
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.settings-theme-option {
+  min-height: 80px;
+  border-color: var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.settings-theme-option strong {
+  font-size: var(--type-body);
+}
+
+.settings-theme-option small {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.settings-syncplay-card {
+  min-height: 360px;
+  border-radius: var(--radius-panel);
+  box-shadow: none;
+}
+
+.chat-wallpaper-preview {
+  border-color: var(--line);
+  border-radius: var(--radius-card);
+}
+
+.chat-wallpaper-section > strong {
+  font-size: var(--type-small);
+}
+
+@media (max-width: 600px) {
+  .chat-wallpaper-preview {
+    height: 150px;
+  }
+
+  .chat-wallpaper-patterns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chat-wallpaper-patterns button {
+    min-width: 0;
+  }
+}

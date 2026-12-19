@@ -1,0 +1,33 @@
+.authenticated-layout {
+  background: var(--page);
+}
+
+.conversation-sidebar {
+  border-right-color: var(--line);
+  background: var(--surface);
+}
+
+.workspace-main,
+.workspace-chat,
+.workspace-chat > .chat-frame {
+  background-color: var(--page);
+}
+
+.conversation-sidebar > .app-frame,
+.workspace-chat > .chat-frame {
+  box-shadow: none;
+}
+
+.settings-page,
+.settings-page-shell {
+  color: var(--text);
+}
+
+.settings-page-shell {
+  width: min(100%, 920px);
+  margin-inline: auto;
+}
+
+.conversation-list-content {
+  scrollbar-gutter: stable;
+}

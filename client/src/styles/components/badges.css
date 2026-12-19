@@ -1,0 +1,28 @@
+.conversation-unread-badge,
+.unread-badge {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.private-count,
+.settings-coming-soon,
+.conversation-pin-indicator {
+  border-color: var(--line);
+  background: var(--surface-raised);
+  color: var(--muted);
+}
+
+.settings-inline-status[role='alert'],
+.syncplay-error,
+.form-alert,
+.field-error {
+  color: var(--error);
+}
+
+.conversation-presence.online-label,
+.partner-info > span.online-label,
+.connection-status.is-connected svg {
+  color: var(--success);
+}

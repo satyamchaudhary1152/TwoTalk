@@ -1,0 +1,17 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600&display=swap');
+
+@import './tailwind.css';
+@import './legacy/base-and-auth.css';
+@import './legacy/chat-components.css';
+@import './legacy/type-responsive.css';
+@import './legacy/workspace.css';
+@import './legacy/feature-responsive.css';
+@import './legacy/visual-refresh.css';
+@import './themes.css';
+@import './base.css';
+@import './typography.css';
+@import './layout.css';
+@import './components/index.css';
+@import './pages/index.css';
+@import './features/index.css';
+@import './responsive.css';

@@ -1,0 +1,23 @@
+.avatar {
+  background: linear-gradient(145deg, var(--accent-soft), var(--surface-raised));
+  color: var(--accent-bright);
+}
+
+.presence-dot {
+  background: var(--muted-soft);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.presence-dot.online,
+.call-live-dot,
+.video-person i {
+  background: var(--success);
+}
+
+.profile-photo-dialog {
+  border-radius: var(--radius-panel);
+}
+
+.profile-photo-name {
+  color: #fff;
+}

@@ -1,0 +1,65 @@
+.conversation-welcome {
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(24px, 5vw, 72px);
+  background: var(--page);
+}
+
+.welcome-panel {
+  width: min(100%, 980px);
+  min-height: 470px;
+  padding: clamp(28px, 5vw, 64px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.welcome-content {
+  align-items: center;
+  gap: clamp(24px, 5vw, 72px);
+  padding-block: 48px;
+}
+
+.welcome-copy h1 {
+  max-width: 520px;
+  margin: 14px 0;
+  color: var(--text);
+  font-family: inherit;
+  font-size: clamp(2rem, 4.5vw, 3.25rem);
+  font-weight: 650;
+  letter-spacing: -.045em;
+  line-height: 1.1;
+}
+
+.welcome-copy > p {
+  max-width: 460px;
+  color: var(--muted);
+  font-size: var(--type-body);
+  line-height: 1.65;
+}
+
+.welcome-principles {
+  gap: var(--space-4);
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.welcome-mark,
+.welcome-art-card,
+.welcome-art-icon {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-soft);
+  color: var(--accent);
+}
+
+.welcome-art {
+  opacity: .8;
+}
+
+.welcome-panel-footer {
+  border-top-color: var(--line);
+  color: var(--muted-soft);
+  font-size: var(--type-caption);
+}

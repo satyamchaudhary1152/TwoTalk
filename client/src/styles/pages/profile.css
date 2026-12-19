@@ -1,0 +1,30 @@
+.settings-large-avatar,
+.profile-avatar-button {
+  border-radius: 50%;
+}
+
+.settings-profile-editor {
+  gap: var(--space-4);
+  border-color: var(--line);
+}
+
+.settings-profile-copy strong {
+  color: var(--text);
+  font-size: var(--type-body);
+}
+
+.settings-profile-copy span,
+.settings-summary-copy small {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.profile-photo-viewer {
+  background: rgba(5, 9, 8, .82);
+}
+
+.profile-photo-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}

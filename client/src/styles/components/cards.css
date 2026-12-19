@@ -1,0 +1,65 @@
+.app-frame,
+.settings-profile-summary,
+.settings-panel,
+.settings-category-card,
+.conversation-card,
+.welcome-panel,
+.audio-call-card,
+.settings-syncplay-card,
+.new-chat-dialog,
+.deletion-confirm-card,
+.syncplay-invitation,
+.notification-onboarding-card,
+.install-prompt {
+  border-color: var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.settings-panel,
+.settings-profile-summary,
+.settings-category-card,
+.conversation-card,
+.audio-call-card,
+.settings-syncplay-card,
+.new-chat-dialog,
+.deletion-confirm-card,
+.syncplay-invitation,
+.notification-onboarding-card,
+.install-prompt {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.conversation-card {
+  min-height: 80px;
+  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.conversation-card:hover,
+.conversation-card:focus-within {
+  border-color: var(--line);
+  background: var(--surface-soft);
+  box-shadow: var(--shadow-card);
+  transform: translateY(-1px);
+}
+
+.conversation-card-active,
+.conversation-card-active:hover,
+.conversation-card-active:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.settings-category-card:hover,
+.settings-category-card:focus-visible {
+  border-color: var(--accent);
+  background: var(--surface-soft);
+  box-shadow: var(--shadow-card);
+}
+
+.settings-panel {
+  border-radius: var(--radius-panel);
+  box-shadow: none;
+}

@@ -1,0 +1,51 @@
+.syncplay-panel {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.syncplay-panel-title strong,
+.syncplay-track-copy strong,
+.syncplay-result-copy strong {
+  color: var(--text);
+}
+
+.syncplay-panel-title > div span,
+.syncplay-track-copy span,
+.syncplay-result-copy small,
+.syncplay-provider-notice,
+.syncplay-subtle-status {
+  color: var(--muted);
+}
+
+.syncplay-primary {
+  min-height: 44px;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.syncplay-secondary,
+.syncplay-inline-action,
+.syncplay-queue-remove {
+  min-height: 40px;
+  border-radius: var(--radius-control);
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.syncplay-search input {
+  min-height: 44px;
+}
+
+.syncplay-search-results li,
+.syncplay-track {
+  border-color: var(--line);
+  background: var(--surface-soft);
+}
+
+.syncplay-seek {
+  accent-color: var(--accent);
+}

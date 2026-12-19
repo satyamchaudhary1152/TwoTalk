@@ -1,0 +1,93 @@
+.button,
+.new-chat-button,
+.delete-all-button,
+.settings-primary-button,
+.settings-secondary-button,
+.settings-danger-button,
+.notification-enable-button,
+.notification-dismiss-button,
+.image-send-button {
+  min-height: 44px;
+  border-radius: var(--radius-control);
+  font-size: var(--type-small);
+  font-weight: 600;
+  letter-spacing: 0;
+  transition: background-color .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.button,
+.new-chat-button,
+.settings-primary-button,
+.notification-enable-button,
+.image-send-button {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+.button:hover:not(:disabled),
+.new-chat-button:hover:not(:disabled),
+.settings-primary-button:hover:not(:disabled),
+.notification-enable-button:hover:not(:disabled),
+.image-send-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: var(--accent-bright);
+  border-color: var(--accent-bright);
+  filter: none;
+  box-shadow: var(--shadow-card);
+}
+
+.settings-secondary-button,
+.delete-all-button,
+.notification-dismiss-button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.settings-secondary-button:hover:not(:disabled),
+.delete-all-button:hover:not(:disabled),
+.notification-dismiss-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.settings-danger-button {
+  border: 1px solid color-mix(in srgb, var(--danger) 38%, var(--line));
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  color: var(--danger);
+}
+
+.settings-danger-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+}
+
+.icon-button,
+.conversation-actions-button,
+.profile-photo-close,
+.call-dismiss,
+.composer-tool,
+.call-control,
+.call-controls button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.icon-button {
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.button:active:not(:disabled),
+.settings-primary-button:active:not(:disabled),
+.settings-secondary-button:active:not(:disabled),
+.new-chat-button:active:not(:disabled) {
+  transform: translateY(0);
+}

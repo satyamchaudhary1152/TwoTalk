@@ -1,0 +1,129 @@
+.chat-frame .chat-header {
+  min-height: 72px;
+  border-bottom-color: var(--line);
+  background: var(--surface);
+}
+
+.chat-frame .partner-info strong {
+  font-size: var(--type-body);
+}
+
+.chat-frame .partner-info > span {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.chat-frame .message-scroll {
+  background-color: var(--page);
+  scrollbar-color: var(--surface-raised) transparent;
+}
+
+.chat-frame .message-list {
+  padding: var(--space-5) clamp(16px, 4vw, 52px) var(--space-6);
+}
+
+.chat-frame .message-row {
+  margin-block: 6px;
+}
+
+.chat-frame .message-bubble {
+  border-radius: var(--radius-bubble);
+  box-shadow: none;
+}
+
+.chat-frame .bubble-own {
+  background: var(--bubble-own);
+  color: var(--text);
+}
+
+.chat-frame .bubble-theirs {
+  border: 1px solid var(--line);
+  background: var(--bubble-theirs);
+  color: var(--text);
+}
+
+.chat-frame .message-bubble p {
+  color: inherit;
+  font-size: var(--type-body);
+  line-height: 1.55;
+}
+
+.chat-frame .message-meta {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.chat-frame .receipt-read {
+  color: var(--accent-bright);
+}
+
+.chat-frame .date-divider span {
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  color: var(--muted);
+}
+
+.chat-frame .composer-wrap {
+  margin: 0 var(--space-5) var(--space-3);
+  padding: 6px;
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.chat-frame .composer-wrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+.chat-frame .composer-input-row textarea {
+  color: var(--text);
+  font-size: var(--type-body);
+}
+
+.chat-frame .composer-tool,
+.chat-frame .send-button,
+.chat-frame .save-edit-button {
+  width: 44px;
+  height: 44px;
+  flex-basis: 44px;
+  border-radius: 50%;
+}
+
+.chat-frame .send-button {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.chat-frame .save-edit-button {
+  color: var(--on-accent);
+}
+
+.message-link {
+  color: var(--accent-bright);
+}
+
+.message-link-preview {
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.message-media-load {
+  min-height: 44px;
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.image-viewer {
+  background: rgba(5, 9, 8, .94);
+}
+
+.viewer-download,
+.viewer-close {
+  min-height: 44px;
+}

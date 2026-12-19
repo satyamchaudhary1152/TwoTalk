@@ -1,0 +1,25 @@
+.notification-onboarding {
+  width: min(400px, calc(100vw - 32px));
+}
+
+.notification-onboarding-card,
+.install-prompt {
+  box-shadow: var(--shadow-popover);
+}
+
+.notification-onboarding-heading h2,
+.install-prompt strong {
+  color: var(--text);
+  font-size: var(--type-body);
+}
+
+.notification-onboarding-card > p,
+.install-prompt small {
+  color: var(--muted);
+  font-size: var(--type-small);
+  line-height: 1.5;
+}
+
+.install-prompt {
+  padding: var(--space-3);
+}

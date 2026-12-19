@@ -12,7 +12,7 @@ import RegisterPage from './pages/RegisterPage';
 import ChatPage from './pages/ChatPage';
 import SettingsPage from './pages/SettingsPage';
 import { getSavedTheme, THEMES } from './utils/themes';
-import './styles.css';
+import './styles/index.css';
 
 const initialTheme = getSavedTheme();
 document.documentElement.dataset.theme = initialTheme;
