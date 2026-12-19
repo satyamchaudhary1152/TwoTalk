@@ -32,3 +32,48 @@ export function uploadImage(buffer, userId) {
     stream.end(buffer);
   });
 }
+
+export async function listUserImages(userId) {
+  ensureCloudinaryConfigured();
+  const prefix = `twotalk/user_${String(userId)}/`;
+  const resources = [];
+  let nextCursor;
+
+  do {
+    const page = await cloudinary.api.resources({
+      type: 'upload',
+      resource_type: 'image',
+      prefix,
+      max_results: 500,
+      ...(nextCursor ? { next_cursor: nextCursor } : {})
+    });
+    resources.push(...(page.resources ?? []));
+    nextCursor = page.next_cursor;
+  } while (nextCursor);
+
+  return resources.filter((resource) => resource.public_id.startsWith(prefix));
+}
+
+export async function deleteUserImage(publicId, userId) {
+  ensureCloudinaryConfigured();
+  const prefix = `twotalk/user_${String(userId)}/`;
+  if (typeof publicId !== 'string' || !publicId.startsWith(prefix)) {
+    throw Object.assign(new Error('Image is not owned by this account.'), { status: 403 });
+  }
+
+  const { resources = [] } = await cloudinary.api.resources_by_ids([publicId], {
+    resource_type: 'image'
+  });
+  const resource = resources.find((item) => item.public_id === publicId);
+  if (!resource || !resource.public_id.startsWith(prefix)) {
+    throw Object.assign(new Error('Image not found.'), { status: 404 });
+  }
+
+  const result = await cloudinary.uploader.destroy(publicId, {
+    invalidate: true,
+    resource_type: 'image'
+  });
+  if (result.result !== 'ok' && result.result !== 'not found') {
+    throw Object.assign(new Error('Cloudinary could not delete this image.'), { status: 502 });
+  }
+}

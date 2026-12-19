@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { z } from 'zod';
 import { User } from '../models/User.js';
 import { env } from '../config/env.js';
 import { authenticate } from '../middleware/auth.js';
@@ -9,10 +10,17 @@ import { clearAuthCookie, setAuthCookie } from '../utils/cookies.js';
 import { loginSchema, registrationSchema } from '../utils/authSchemas.js';
 import { normalizePhoneNumber } from '../utils/identity.js';
 import { registrationIndexesReady } from '../services/authIndexes.js';
-import { createSession, revokeSession } from '../services/sessions.js';
+import { createSession, revokeAllOtherSessions, revokeSession } from '../services/sessions.js';
 import { disconnectSessionSockets } from '../sockets/index.js';
 
 const router = Router();
+const passwordChangeSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(12).max(200)
+}).strict().refine((value) => value.currentPassword !== value.newPassword, {
+  path: ['newPassword'],
+  message: 'Choose a password different from your current password.'
+});
 
 function validationResponse(error) {
   return {
@@ -160,10 +168,9 @@ router.post('/logout', async (req, res, next) => {
         && typeof payload.sid === 'string'
       ) {
         const revoked = await revokeSession(payload.sid, payload.sub);
-
-if (revoked) {
-  disconnectSessionSockets(payload.sid);
-}
+        if (revoked) {
+          disconnectSessionSockets(payload.sid);
+        }
       }
     }
 
@@ -177,6 +184,29 @@ if (revoked) {
 
 router.get('/me', authenticate, (req, res) => {
   return res.json({ user: req.user.toJSON() });
+});
+
+router.post('/change-password', authenticate, async (req, res, next) => {
+  try {
+    const input = passwordChangeSchema.parse(req.body);
+    const user = await User.findById(req.user._id).select('+passwordHash');
+    if (!user || !await bcrypt.compare(input.currentPassword, user.passwordHash)) {
+      return res.status(401).json({ error: 'Current password is incorrect.' });
+    }
+
+    user.passwordHash = await bcrypt.hash(input.newPassword, 12);
+    await user.save();
+
+    const revokedSessionIds = await revokeAllOtherSessions(req.user._id, req.sessionId);
+    for (const sessionId of revokedSessionIds) disconnectSessionSockets(sessionId);
+
+    return res.json({ message: 'Password changed. Other sessions were signed out.' });
+  } catch (error) {
+    if (error?.name === 'ZodError') {
+      return res.status(400).json(validationResponse(error));
+    }
+    return next(error);
+  }
 });
 
 export default router;

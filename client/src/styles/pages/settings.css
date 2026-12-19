@@ -37,6 +37,274 @@
   gap: var(--space-3);
 }
 
+.settings-profile-summary,
+.settings-category-card,
+.settings-panel,
+.settings-theme-option,
+.settings-notification-card,
+.settings-session-card,
+.settings-storage-item,
+.settings-contact-actions,
+.settings-faq-list,
+.settings-report-form {
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+
+.settings-category-card:hover,
+.settings-category-card:focus-visible,
+.settings-theme-option:hover,
+.settings-theme-option:focus-visible,
+.settings-storage-item:hover {
+  border-color: var(--accent);
+}
+
+.settings-password-form,
+.settings-account-panel {
+  min-width: 0;
+}
+
+.settings-password-form .settings-field,
+.settings-report-form .settings-field {
+  background: var(--surface);
+}
+
+.settings-notification-card {
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  background: var(--surface-glass);
+}
+
+.settings-notification-card .settings-info-row {
+  border-top: 0;
+  padding-inline: var(--space-3);
+}
+
+.settings-session-list,
+.settings-storage-groups,
+.settings-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.settings-session-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-glass);
+}
+
+.settings-session-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-session-copy strong {
+  font-size: var(--type-body);
+}
+
+.settings-session-copy small {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.settings-session-revoke-all {
+  margin-top: var(--space-4);
+}
+
+.settings-storage-summary {
+  display: grid;
+  gap: 2px;
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-glass);
+  overflow: hidden;
+}
+
+.settings-storage-summary .settings-info-row {
+  padding-inline: var(--space-3);
+  border-top: 0;
+}
+
+.settings-storage-groups h3,
+.settings-storage-groups h4 {
+  margin: 0;
+}
+
+.settings-storage-groups h3 {
+  font-size: var(--type-h3);
+}
+
+.settings-storage-groups h4 {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.settings-storage-group,
+.settings-storage-groups {
+  min-width: 0;
+}
+
+.settings-storage-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-glass);
+}
+
+.settings-storage-item {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.settings-storage-item a {
+  display: block;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.settings-storage-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.settings-storage-item-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-storage-item-copy strong,
+.settings-storage-item-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-storage-item-copy small {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.settings-icon-action {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+}
+
+.settings-contact-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.settings-contact-detail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.settings-faq-list details {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-glass);
+}
+
+.settings-faq-list summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-3);
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+
+.settings-faq-list summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-faq-list details[open] summary svg {
+  transform: rotate(90deg);
+}
+
+.settings-faq-list details p {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.settings-report-textarea {
+  min-height: 112px;
+  height: auto;
+  resize: vertical;
+  padding-block: var(--space-3);
+}
+
+.settings-about-panel {
+  text-align: left;
+}
+
+.settings-logout-action {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 600px) {
+  .settings-session-card {
+    grid-template-columns: 42px minmax(0, 1fr);
+  }
+
+  .settings-session-card > button {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .settings-storage-item {
+    grid-template-columns: 56px minmax(0, 1fr) 42px;
+    gap: var(--space-2);
+  }
+
+  .settings-storage-item a {
+    width: 56px;
+    height: 56px;
+  }
+
+  .settings-contact-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
 .settings-category-card {
   min-height: 80px;
   box-shadow: none;
