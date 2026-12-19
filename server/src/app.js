@@ -13,6 +13,7 @@ import callRoutes from './routes/calls.js';
 import pushRoutes from './routes/push.js';
 import preferencesRoutes from './routes/preferences.js';
 import syncPlayRoutes from './routes/syncPlay.js';
+import appleMusicRoutes from './routes/appleMusic.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import { isTrustedOrigin, isUnsafeMethod } from './utils/origins.js';
 
@@ -62,12 +63,20 @@ const userSearchLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many searches. Try again later.' }
 });
+const appleMusicTokenLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many Apple Music token requests. Try again later.' }
+});
 
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/preferences', preferencesRoutes);
 app.use('/api/syncplay', syncPlayRoutes);
+app.use('/api/music', appleMusicTokenLimiter, appleMusicRoutes);
 app.use('/api/users/search', userSearchLimiter);
 app.use('/api/users', userRoutes);
 app.use('/api/conversations', conversationRoutes);

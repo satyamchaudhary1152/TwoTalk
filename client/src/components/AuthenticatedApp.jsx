@@ -12,6 +12,7 @@ import { AuthenticatedAppContext } from '../context/AuthenticatedAppContext';
 import useCall from '../hooks/useCall';
 import useSyncPlay from '../hooks/useSyncPlay';
 import { api, socketUrl } from '../services/api';
+import { musicProviderAdapter } from '../utils/musicProviderAdapter';
 import { getSavedTheme, THEMES } from '../utils/themes';
 import { getPushDeviceId } from '../utils/pushNotifications';
 
@@ -447,6 +448,19 @@ export default function AuthenticatedApp() {
 
   const callControls = useCall(socket, partner);
   const syncPlay = useSyncPlay(socket, connected, String(user._id));
+  const activeCallId = callControls.call?.callId ?? callControls.call?.requestId ?? null;
+  const activeCallStatus = callControls.call?.status ?? null;
+  useEffect(() => {
+    if (!activeCallId || !['preparing', 'ringing', 'connected'].includes(activeCallStatus)) return undefined;
+    const pauseMusicForCall = () => {
+      if (!musicProviderAdapter.getPlaybackState().isPlaying) return;
+      musicProviderAdapter.pause().catch(() => {
+        toast.error('Apple Music could not pause for the call. Pause playback before continuing.');
+      });
+    };
+    pauseMusicForCall();
+    return musicProviderAdapter.subscribe(pauseMusicForCall);
+  }, [activeCallId, activeCallStatus]);
   const [syncPlayInviteBusy, setSyncPlayInviteBusy] = useState(false);
   const incomingSyncPlayInvitation = syncPlay.incomingInvitations[0] ?? null;
   const invitationConversation = incomingSyncPlayInvitation

@@ -8,7 +8,7 @@ export default function SyncPlayInvitationDialog({ invitation, inviterName, busy
         <div className="syncplay-invitation-art" aria-hidden="true"><Music size={25} /></div>
         <span className="settings-kicker">PRIVATE LISTENING INVITATION</span>
         <h2 id="syncplay-invitation-title">{inviterName} invited you to SyncPlay</h2>
-        <p>Accept to join the shared session. Nothing will play until a licensed provider is connected and you authorize it.</p>
+        <p>Accept to share a queue. Acceptance will not start audio; Apple Music plays locally on each device while synchronized playback remains disabled pending Apple clarification.</p>
         <div className="syncplay-invitation-actions">
           <button type="button" className="button syncplay-secondary" disabled={busy} onClick={onDecline}>Decline</button>
           <button type="button" className="button syncplay-primary" disabled={busy} onClick={onAccept}>

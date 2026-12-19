@@ -46,6 +46,12 @@ services:
         value: ""
       - key: TURN_CREDENTIAL_TTL_SECONDS
         value: "3600"
+      - key: APPLE_MUSIC_TEAM_ID
+        sync: false
+      - key: APPLE_MUSIC_KEY_ID
+        sync: false
+      - key: APPLE_MUSIC_PRIVATE_KEY
+        sync: false
 
   - type: web
     name: twotalk-web

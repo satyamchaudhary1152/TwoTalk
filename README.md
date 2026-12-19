@@ -98,6 +98,36 @@ Background notifications require the backend-only `VAPID_PUBLIC_KEY`, `VAPID_PRI
 
 Generate a key pair in a secure terminal with `npm exec --workspace server -- web-push generate-vapid-keys`; store the output directly in the backend's secret manager/environment and do not paste it into chat or source control. Use a valid `mailto:` address or HTTPS URL for `VAPID_SUBJECT`.
 
+### Apple Music
+
+TwoTalk loads Apple's official MusicKit on the Web SDK from Apple's CDN. To enable catalog search and local playback, configure `APPLE_MUSIC_TEAM_ID`, `APPLE_MUSIC_KEY_ID`, and `APPLE_MUSIC_PRIVATE_KEY` together in the **backend only**. Generate the key in Apple Developer account settings as documented in [Generating Developer Tokens](https://developer.apple.com/documentation/applemusicapi/generating-developer-tokens). Set the Team ID, the MusicKit private-key ID, and the private `.p8` key; for environment managers that require one line, represent line breaks in the private key as `\n`. Never add the private key to the client, a `VITE_*` variable, source control, or logs. The Render Blueprint declares these as backend-only secrets. Leaving all three variables empty disables the integration; the authenticated backend endpoint issues ES256 developer tokens that expire after 15 minutes and restrict production tokens to `CLIENT_URL`.
+
+#### Obtain and configure Apple credentials
+
+- `APPLE_MUSIC_TEAM_ID`: the 10-character Team ID shown in your Apple Developer account under **Membership details**.
+- `APPLE_MUSIC_KEY_ID`: the 10-character Key ID shown when you create a MusicKit private key.
+- `APPLE_MUSIC_PRIVATE_KEY`: the matching `.p8` private-key file downloaded from Apple when that key is created. Apple only makes the private key available for download at creation; store it securely.
+
+Create a Media ID and a key enabled for MusicKit in Apple Developer **Certificates, Identifiers & Profiles**. Follow Apple's [Media ID and private key setup](https://developer.apple.com/help/account/configure-app-capabilities/create-a-media-identifier-and-private-key/) and [developer-token guide](https://developer.apple.com/documentation/applemusicapi/generating-developer-tokens). Keep the `.p8` file in a password manager or secret manager; do not add it to the repository or paste it into a chat, issue, build log, or frontend setting.
+
+For local development, set all three variables in the ignored `server/.env` file. Use the private key's PEM content; if the environment editor requires a single line, encode each newline as the two characters `\n`. Keep the corresponding entries in `server/.env.example` blank. The backend rejects partial Apple Music configuration and validates the Team ID and Key ID format.
+
+For Render, configure all three variables on the **`twotalk-api` web service only**: open the Render Dashboard, select `twotalk-api`, then **Environment**, and add or update the variable names above. The Blueprint marks these values `sync: false`, so they are entered through Render rather than stored in `render.yaml`. Do not add them to the `twotalk-web` static site or name them `VITE_*`; restart/redeploy the backend through the normal owner-controlled process after saving them.
+
+#### Real-account smoke-test checklist
+
+1. Confirm all three backend variables are present together, then restart the backend. With credentials absent, the authenticated Apple developer-token endpoint should report that Apple Music is not configured; partial configuration should fail startup.
+2. Sign in to TwoTalk and choose **Connect Apple Music**. Approve Apple's authorization prompt; cancel it once and confirm TwoTalk remains signed in and the UI reports the cancellation rather than showing Apple Music as connected.
+3. Search for a known catalog song and verify its title, artist, album, artwork, and duration. Results and playback availability can vary by storefront.
+4. With an eligible Apple Music subscription, choose **Play here** and verify actual audio, pause/resume, seeking, and local next/previous queue controls. Also test an account without a subscription and a track unavailable in that storefront; the UI must not claim playback started.
+5. Disconnect Apple Music and reconnect. Verify that disconnecting Apple Music does not log the user out of TwoTalk. Do not copy developer tokens or Music User Tokens into logs or tickets.
+6. Invite the other participant and test invitation, acceptance, and queue metadata changes. **Do not expect or enable synchronized audio**: playback must remain local to each device pending Apple's clarification.
+7. On a physical Android device with the installed TWA, separately test foreground playback, app backgrounding, screen lock, media controls, and an incoming call. Record results; do not infer background or lock-screen support from desktop tests.
+
+Each user separately authorizes Apple Music through MusicKit. Music User Tokens remain under MusicKit's browser-side management and are not sent to or stored by TwoTalk. Full-song playback requires an eligible Apple Music subscription and catalog availability. The shared SyncPlay queue contains track metadata only; shared audio playback remains disabled. Section 3.3.6.D of the [Apple Developer Program License Agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) says MusicKit Content cannot be synchronized with other content unless Apple's Documentation permits it. That language does not clearly establish that TwoTalk may synchronize playback across two users' separate devices. The exact question for Apple is whether coordinating play, pause, and seek timing for the same song across two separately authorized users' devices is permitted when each device receives its own Apple Music stream and TwoTalk does not relay audio.
+
+The web player exposes Media Session controls when the browser supports them, but background audio and lock-screen playback are not guaranteed by this integration. Android Chrome and the installed TWA must be tested on physical devices, including backgrounding, screen lock, and call interruptions, before claiming support.
+
 Push subscriptions are stored per user and device in MongoDB. The backend tracks per-message delivery attempts to avoid duplicates and retries temporary provider failures; expired subscriptions are removed. After sign-in, a device with granted permission is subscribed automatically when needed; default permission gets a dismissible enable prompt, while denied permission gets browser-settings guidance. A user's dismissal and manual opt-out are remembered per account and device. The Settings toggle remains available to re-enable notifications. Logout removes only the current browser profile's subscription without removing subscriptions from other devices. Push payloads include the sender display name, message preview, and conversation ID; image messages use a generic photo preview. Avoid sensitive message text because it may appear on a locked device.
 
 ## Render deployment

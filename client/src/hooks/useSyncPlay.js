@@ -39,6 +39,7 @@ export default function useSyncPlay(socket, connected, userId) {
     const previous = providerStateRef.current.get(session.sessionId);
     if (!clockSynchronizedRef.current
       || !musicProviderAdapter.capabilities.playback
+      || !musicProviderAdapter.capabilities.sharedPlayback
       || !session.providerPlaybackAvailable
       || session.status !== 'active') return;
     if (previous && previous.sequence > session.sequence) return;

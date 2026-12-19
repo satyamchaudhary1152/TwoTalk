@@ -30,7 +30,10 @@ const schema = z.object({
   TURN_CREDENTIAL_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
-  VAPID_SUBJECT: z.string().optional()
+  VAPID_SUBJECT: z.string().optional(),
+  APPLE_MUSIC_TEAM_ID: z.string().optional(),
+  APPLE_MUSIC_KEY_ID: z.string().optional(),
+  APPLE_MUSIC_PRIVATE_KEY: z.string().optional()
 });
 
 const parsed = schema.safeParse(process.env);
@@ -67,6 +70,20 @@ if (vapidSettings.some(Boolean) && !vapidSettings.every(Boolean)) {
 if (config.VAPID_SUBJECT && !/^(mailto:.+|https:\/\/.+)$/i.test(config.VAPID_SUBJECT)) {
   throw new Error('VAPID_SUBJECT must be a mailto: address or HTTPS URL.');
 }
+const appleMusicSettings = [
+  config.APPLE_MUSIC_TEAM_ID,
+  config.APPLE_MUSIC_KEY_ID,
+  config.APPLE_MUSIC_PRIVATE_KEY
+];
+const appleMusicConfigured = appleMusicSettings.every((value) => Boolean(value?.trim()));
+if (appleMusicSettings.some((value) => Boolean(value?.trim())) && !appleMusicConfigured) {
+  throw new Error('APPLE_MUSIC_TEAM_ID, APPLE_MUSIC_KEY_ID, and APPLE_MUSIC_PRIVATE_KEY must be configured together.');
+}
+if (appleMusicConfigured
+  && (!/^[A-Z0-9]{10}$/.test(config.APPLE_MUSIC_TEAM_ID)
+    || !/^[A-Z0-9]{10}$/.test(config.APPLE_MUSIC_KEY_ID))) {
+  throw new Error('Apple Music Team ID and Key ID must each be 10 uppercase letters or digits.');
+}
 
 function normalizeOrigin(value) {
   const parsedUrl = new URL(value);
@@ -81,6 +98,7 @@ export const env = {
   stunUrls,
   turnUrls,
   vapidConfigured: vapidSettings.some(Boolean) && vapidSettings.every(Boolean),
+  appleMusicConfigured,
   clientOrigins: [...new Set([config.CLIENT_URL, ...(config.CLIENT_URLS ?? '').split(',')]
     .map((origin) => origin.trim())
     .filter(Boolean)

@@ -1744,6 +1744,45 @@ body { font-size: var(--type-body); }
   background: var(--surface-soft);
   font-size: 12px !important;
 }
+.syncplay-provider-connect,
+.syncplay-provider-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.syncplay-provider-status { justify-content: flex-start; flex-wrap: wrap; color: var(--text); font-size: 12px; }
+.syncplay-provider-status small { flex-basis: 100%; padding-left: 17px; color: var(--muted); }
+.syncplay-provider-dot { width: 8px; height: 8px; border-radius: 50%; background: #e6aa45; }
+.syncplay-provider-dot.is-connected { background: #36ba83; }
+.syncplay-search { display: flex; gap: 8px; min-width: 0; }
+.syncplay-search input {
+  min-width: 0;
+  flex: 1;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  outline: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.syncplay-search input:focus { border-color: var(--accent); }
+.syncplay-search-results { display: grid; gap: 5px; max-height: 190px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.syncplay-search-results li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+.syncplay-search-results img,
+.syncplay-result-art { display: grid; width: 42px; height: 42px; flex: 0 0 42px; place-items: center; border-radius: 8px; background: var(--surface-soft); object-fit: cover; color: var(--accent-bright); }
+.syncplay-result-copy { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.syncplay-result-copy strong,
+.syncplay-result-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.syncplay-result-copy strong { color: var(--text); font-size: 12px; }
+.syncplay-result-copy small { color: var(--muted); font-size: 10px; }
+.syncplay-inline-action { padding: 6px 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); color: var(--text); font: inherit; font-size: 10px; white-space: nowrap; }
+.syncplay-inline-action:disabled { opacity: .45; }
+.syncplay-subtle-status { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.syncplay-local-player { display: grid; gap: 8px; }
+.syncplay-track-art { flex: 0 0 48px; object-fit: cover; }
 .syncplay-controls { display: flex; justify-content: center; gap: 10px; }
 .syncplay-controls button {
   display: grid;
