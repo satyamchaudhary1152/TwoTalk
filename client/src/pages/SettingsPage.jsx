@@ -1328,8 +1328,8 @@ export default function SettingsPage() {
           <p className="settings-device-note">Some preferences are saved on this device only.</p>
           <section className="settings-logout-action" aria-labelledby="settings-logout-title">
             <div className="settings-logout-copy">
-              <LogOut size={20} aria-hidden="true" />
-              <span><strong id="settings-logout-title">Sign out</strong><small>End this session on this device.</small></span>
+              <span className="settings-logout-icon"><LogOut size={20} aria-hidden="true" /></span>
+              <span className="settings-logout-text"><strong id="settings-logout-title">Sign out</strong><small>End this session on this device.</small></span>
             </div>
             <button type="button" className="settings-danger-button" onClick={() => setLogoutConfirmOpen(true)}>
               <LogOut size={17} /> Sign out
