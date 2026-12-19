@@ -150,6 +150,198 @@
   backdrop-filter: blur(var(--blur-glass));
 }
 
+.contact-info-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+  background: var(--modal-scrim);
+  backdrop-filter: blur(7px);
+  animation: fade-in .16s ease-out;
+}
+
+.contact-info-panel {
+  width: min(440px, 100%);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  border-left: 1px solid var(--glass-border);
+  background: var(--surface-glass-strong);
+  box-shadow: var(--shadow-dialog);
+  color: var(--text);
+  backdrop-filter: blur(var(--blur-glass));
+}
+
+.contact-info-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.contact-info-panel-header h2 {
+  margin: 4px 0 0;
+  font-size: var(--type-title);
+}
+
+.contact-info-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+
+.contact-info-profile .avatar-xl {
+  width: 80px;
+  height: 80px;
+  font-size: 30px;
+}
+
+.contact-info-photo-button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.contact-info-profile h3 {
+  max-width: 100%;
+  margin: var(--space-2) 0 0;
+  overflow-wrap: anywhere;
+  font-size: var(--type-heading);
+}
+
+.contact-info-profile p {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.contact-info-details {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.contact-info-details > div {
+  display: grid;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-glass);
+}
+
+.contact-info-details dt {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.contact-info-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: var(--type-small);
+}
+
+.contact-info-media {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.contact-info-media-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.contact-info-media-heading h3 {
+  margin: 0;
+  font-size: var(--type-small);
+}
+
+.contact-info-media-heading span {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.contact-info-media-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.contact-info-media-grid button {
+  aspect-ratio: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+
+.contact-info-media-grid img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.contact-info-call-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.contact-info-call-actions button {
+  min-width: 0;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0 10px;
+}
+
+.contact-info-block-button {
+  width: 100%;
+  margin-top: auto;
+}
+
+.contact-info-unavailable {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: auto;
+  padding: var(--space-6) var(--space-3);
+  color: var(--muted);
+  text-align: center;
+}
+
+.contact-info-unavailable h3 {
+  margin: 0;
+  color: var(--text);
+}
+
+.contact-info-unavailable p {
+  margin: 0;
+}
+
 .chat-frame .message-scroll {
   min-height: 0;
   background: var(--chat-canvas, var(--page));
@@ -447,11 +639,12 @@
   background: var(--surface-glass-strong);
   box-shadow: var(--shadow-card), var(--shadow-inset);
   backdrop-filter: blur(var(--blur-glass));
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
 }
 
 .chat-frame .composer-wrap:focus-within {
-  border-color: var(--accent);
-  box-shadow: var(--focus-ring), var(--shadow-inset);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--glass-border));
+  box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-inset);
 }
 
 .chat-frame .composer-context {
@@ -566,9 +759,17 @@
   min-height: 44px;
   max-height: min(132px, 28dvh);
   padding: 10px 6px;
+  outline: none;
+  box-shadow: none;
   color: var(--text);
   font-size: var(--type-body);
   line-height: 1.5;
+}
+
+.chat-frame .composer-input-row textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent);
+  outline-offset: 1px;
+  border-radius: 8px;
 }
 
 .chat-frame .send-button {
@@ -771,6 +972,21 @@
 }
 
 @media (max-width: 700px) {
+  .contact-info-backdrop {
+    inset: var(--visual-viewport-top, 0px) 0 auto;
+    height: var(--visual-viewport-height, 100dvh);
+  }
+
+  .contact-info-panel {
+    width: 100%;
+    padding:
+      max(20px, env(safe-area-inset-top))
+      max(18px, env(safe-area-inset-right))
+      max(20px, env(safe-area-inset-bottom))
+      max(18px, env(safe-area-inset-left));
+    border-left: 0;
+  }
+
   .chat-frame .chat-header {
     min-height: calc(68px + env(safe-area-inset-top));
     grid-template-columns: minmax(0, 1fr) auto;

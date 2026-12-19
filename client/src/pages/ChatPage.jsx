@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
+import ContactInfoPanel from '../components/ContactInfoPanel';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ContextMenu, { getMenuPosition } from '../components/ContextMenu';
 import ProfilePhotoViewer from '../components/ProfilePhotoViewer';
@@ -136,7 +137,6 @@ export default function ChatPage() {
     connected,
     theme,
     chatPreferences,
-    openSettings,
     updateLatestMessage,
     refreshConversation,
     markConversationRead,
@@ -170,7 +170,7 @@ export default function ChatPage() {
   const [actionMenu, setActionMenu] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const [headerMenu, setHeaderMenu] = useState(null);
+  const [contactInfoOpen, setContactInfoOpen] = useState(false);
   const [partnerBlocked, setPartnerBlocked] = useState(false);
   const [blockConfirmation, setBlockConfirmation] = useState(null);
   const [blockBusy, setBlockBusy] = useState(false);
@@ -1000,20 +1000,17 @@ export default function ChatPage() {
   }
 }
 
-  const selectedMenuMessage = messages.find((message) => message._id === actionMenu?.messageId);
-  const headerMenuItems = [
-  {
-    label: 'Settings',
-    onSelect: openSettings
-  },
-  {
-    label: partnerBlocked ? 'Unblock User' : 'Block User',
-    danger: !partnerBlocked,
-    onSelect: () => setBlockConfirmation({
-      action: partnerBlocked ? 'unblock' : 'block'
-    })
+  function startContactCall(type) {
+    setContactInfoOpen(false);
+    callControls.startCall(type);
   }
-];
+
+  function requestBlockToggle() {
+    setContactInfoOpen(false);
+    setBlockConfirmation({ action: partnerBlocked ? 'unblock' : 'block' });
+  }
+
+  const selectedMenuMessage = messages.find((message) => message._id === actionMenu?.messageId);
   const messageMenuItems = [
     ...(selectedMenuMessage && selectedMenuMessage.type !== 'call' ? [{
       label: 'Reply',
@@ -1059,6 +1056,22 @@ export default function ChatPage() {
   }
 
   const wallpaper = chatPreferences?.wallpaper ?? { type: 'default', value: '', customImageUrl: '' };
+  const contactPresence = partner?.isOnline === null && partner?.lastSeen === null
+    ? 'Presence unavailable'
+    : partner?.isOnline
+      ? 'Online now'
+      : lastSeen;
+  const contactSharedMedia = messages
+    .filter((message) => message.type === 'image'
+      && !message.pending
+      && !message.failed
+      && !message.deleted
+      && message._id
+      && message.imageUrl
+      && (chatPreferences.media.autoDownloadImages || loadedMediaIds.has(message._id)))
+    .slice(-6)
+    .reverse()
+    .map((message) => ({ id: message._id, url: message.imageUrl }));
   const wallpaperStyle = wallpaper.type === 'custom' && wallpaper.customImageUrl
     ? { '--chat-canvas': `url("${wallpaper.customImageUrl}") center / cover no-repeat fixed` }
     : wallpaper.type === 'solid' && /^#[0-9a-f]{6}$/i.test(wallpaper.value)
@@ -1108,20 +1121,16 @@ export default function ChatPage() {
             <button type="button" className="icon-button call-header-button" aria-label="Start audio call" title="Start audio call" onClick={() => callControls.startCall('audio')} disabled={!connected || Boolean(callControls.call) || !partner}><Phone size={17} /></button>
             <button type="button" className="icon-button call-header-button" aria-label="Start video call" title="Start video call" onClick={() => callControls.startCall('video')} disabled={!connected || Boolean(callControls.call) || !partner}><Video size={17} /></button>
             <button
-  type="button"
-  className="icon-button"
-  aria-label="Chat options"
-  aria-haspopup="menu"
-  aria-expanded={Boolean(headerMenu)}
-  onClick={(event) => {
-    const { clientX, clientY } = event;
-    setHeaderMenu({
-      position: getMenuPosition(clientX, clientY, headerMenuItems.length)
-    });
-  }}
->
-  <MoreHorizontal size={22} />
-</button>
+              type="button"
+              className="icon-button"
+              aria-label="Contact details"
+              aria-haspopup="dialog"
+              aria-expanded={contactInfoOpen}
+              aria-controls="contact-info-panel"
+              onClick={() => setContactInfoOpen(true)}
+            >
+              <MoreHorizontal size={22} />
+            </button>
           </div>
         </header>
 
@@ -1354,13 +1363,21 @@ export default function ChatPage() {
         {chatPreferences.media.saveReceivedMedia && <a className="viewer-download" href={imageViewer.replace('/image/upload/', '/image/upload/fl_attachment/')} download onClick={(event) => event.stopPropagation()}>Download</a>}
         <img src={imageViewer} alt="Shared full size" onClick={(event) => event.stopPropagation()} />
       </div>}
-      {headerMenu && (
-  <ContextMenu
-    items={headerMenuItems}
-    position={headerMenu.position}
-    onClose={() => setHeaderMenu(null)}
-  />
-)}
+      {contactInfoOpen && (
+        <ContactInfoPanel
+          user={partner}
+          presence={contactPresence}
+          callDisabled={!connected || Boolean(callControls.call) || !partner}
+          blocked={partnerBlocked}
+          sharedMedia={contactSharedMedia}
+          nestedViewerOpen={Boolean(photoUser || imageViewer)}
+          onClose={() => setContactInfoOpen(false)}
+          onViewPhoto={() => setPhotoUser(partner)}
+          onViewSharedMedia={setImageViewer}
+          onStartCall={startContactCall}
+          onToggleBlock={requestBlockToggle}
+        />
+      )}
       {actionMenu && (
         <ContextMenu items={messageMenuItems} position={actionMenu.position} onClose={closeActionMenu} />
       )}
