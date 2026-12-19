@@ -19,7 +19,7 @@
 .chat-frame .partner-heading {
   grid-column: 1;
   grid-row: 1;
-  justify-self: start;
+  justify-self: stretch;
   min-width: 0;
   gap: var(--space-3);
 }
