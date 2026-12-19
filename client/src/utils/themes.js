@@ -1,8 +1,8 @@
 export const THEMES = [
-  { id: 'midnight', name: 'Midnight', description: 'A quiet violet night', color: '#111716' },
-  { id: 'lavender', name: 'Lavender', description: 'A soft lilac glow', color: '#191720' },
-  { id: 'rose', name: 'Rose', description: 'Warm berry tones', color: '#1d171a' },
-  { id: 'daylight', name: 'Daylight', description: 'Light and airy', color: '#f3f5f4' }
+  { id: 'midnight', name: 'Midnight', description: 'A quiet violet night', color: '#131b29' },
+  { id: 'lavender', name: 'Lavender', description: 'A soft lilac glow', color: '#1b1925' },
+  { id: 'rose', name: 'Rose', description: 'Warm berry tones', color: '#20181f' },
+  { id: 'daylight', name: 'Daylight', description: 'Light and airy', color: '#eef4fa' }
 ];
 
 export function getSavedTheme() {

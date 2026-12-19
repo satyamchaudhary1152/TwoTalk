@@ -3,16 +3,19 @@
   align-items: center;
   justify-content: center;
   padding: clamp(24px, 5vw, 72px);
-  background: var(--page);
+  background: transparent;
 }
 
 .welcome-panel {
   width: min(100%, 980px);
   min-height: 470px;
   padding: clamp(28px, 5vw, 64px);
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
-  background: var(--surface);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-dialog), var(--shadow-inset);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
 }
 
 .welcome-content {
@@ -48,10 +51,11 @@
 .welcome-mark,
 .welcome-art-card,
 .welcome-art-icon {
-  border-color: var(--line);
+  border-color: var(--glass-border);
   border-radius: var(--radius-panel);
-  background: var(--surface-soft);
+  background: var(--surface-glass-strong);
   color: var(--accent);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
 }
 
 .welcome-art {

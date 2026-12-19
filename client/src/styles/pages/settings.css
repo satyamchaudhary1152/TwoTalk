@@ -27,7 +27,10 @@
 }
 
 .settings-profile-summary {
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
+  backdrop-filter: blur(var(--blur-glass));
 }
 
 .settings-category-grid {
@@ -63,7 +66,7 @@
 
 .settings-panel {
   padding: clamp(20px, 3vw, 28px);
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
 }
 
 .settings-panel-heading {
@@ -113,10 +116,11 @@
 
 .settings-theme-option {
   min-height: 80px;
-  border-color: var(--line);
+  border-color: var(--glass-border);
   border-radius: var(--radius-card);
-  background: var(--surface);
+  background: var(--surface-glass);
   color: var(--text);
+  box-shadow: var(--shadow-inset);
 }
 
 .settings-theme-option strong {

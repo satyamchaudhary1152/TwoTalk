@@ -13,7 +13,7 @@
 .install-prompt {
   border-color: var(--line);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
 }
 
 .settings-panel,
@@ -27,39 +27,46 @@
 .syncplay-invitation,
 .notification-onboarding-card,
 .install-prompt {
-  background: var(--surface);
+  background: var(--surface-glass);
   color: var(--text);
 }
 
 .conversation-card {
   min-height: 80px;
-  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+  border: 1px solid var(--glass-border);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-inset);
+  transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
 }
 
 .conversation-card:hover,
 .conversation-card:focus-within {
   border-color: var(--line);
-  background: var(--surface-soft);
-  box-shadow: var(--shadow-card);
+  background: var(--surface-glass-strong);
+  box-shadow: var(--shadow-popover), var(--shadow-inset);
   transform: translateY(-1px);
 }
 
 .conversation-card-active,
 .conversation-card-active:hover,
 .conversation-card-active:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--glass-border));
   background: var(--accent-soft);
-  box-shadow: inset 3px 0 var(--accent);
+  box-shadow: inset 3px 0 var(--accent), var(--shadow-inset);
 }
 
 .settings-category-card:hover,
 .settings-category-card:focus-visible {
   border-color: var(--accent);
-  background: var(--surface-soft);
+  background: var(--surface-glass-strong);
   box-shadow: var(--shadow-card);
 }
 
 .settings-panel {
   border-radius: var(--radius-panel);
-  box-shadow: none;
+  border-color: var(--glass-border);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
 }

@@ -1,9 +1,11 @@
 .conversation-list-header {
   min-height: 76px;
   padding-inline: var(--space-5);
-  border-bottom-color: var(--line);
-  background: var(--surface);
-  backdrop-filter: none;
+  border-bottom: 1px solid var(--glass-border);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-inset);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
 }
 
 .conversation-list-profile strong {
@@ -20,22 +22,74 @@
 }
 
 .conversation-list-title-row {
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: stretch;
   margin-bottom: var(--space-5);
+}
+
+.conversation-list-title-copy {
+  min-width: 0;
+}
+
+.conversation-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.conversation-list-heading h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .conversation-list-title-row h1 {
   margin-top: var(--space-2);
 }
 
-.conversation-list-title-actions {
-  flex-wrap: wrap;
+.conversation-list-heading .private-count {
+  flex: 0 1 auto;
+  max-width: 44%;
+  overflow: hidden;
+  padding: 6px 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.private-count {
-  padding: 7px 10px;
-  border-radius: 999px;
+.conversation-list-action-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.conversation-list-action-buttons .new-chat-button,
+.conversation-list-action-buttons .delete-all-button {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  justify-content: center;
+  gap: 7px;
+  padding-inline: 8px;
   font-size: var(--type-caption);
+  white-space: nowrap;
+}
+
+.conversation-list-action-buttons .delete-all-button {
+  overflow: visible;
+}
+
+.conversation-list-action-buttons .delete-all-button svg {
+  flex: 0 0 auto;
+}
+
+.conversation-list-action-buttons .delete-all-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .conversation-card-groups {
@@ -73,7 +127,9 @@
 .conversation-search {
   margin-bottom: var(--space-4);
   padding-inline: var(--space-3);
-  background: var(--surface);
+  border-color: var(--glass-border);
+  background: var(--surface-glass-strong);
+  box-shadow: var(--shadow-inset);
 }
 
 .conversation-search input {
@@ -82,9 +138,11 @@
 }
 
 .personal-status-reservation {
-  border-color: var(--line);
+  border-color: var(--glass-border);
   border-radius: var(--radius-card);
-  background: var(--surface);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-inset);
+  backdrop-filter: blur(var(--blur-glass));
 }
 
 .conversation-list-state {

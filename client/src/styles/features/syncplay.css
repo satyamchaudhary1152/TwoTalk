@@ -1,8 +1,10 @@
 .syncplay-panel {
   border-color: var(--line);
   border-radius: var(--radius-panel);
-  background: var(--surface);
+  background: var(--surface-glass-strong);
   box-shadow: var(--shadow-card);
+  overscroll-behavior: contain;
+  scrollbar-color: var(--surface-raised) transparent;
 }
 
 .syncplay-panel-title strong,
@@ -29,15 +31,57 @@
 .syncplay-secondary,
 .syncplay-inline-action,
 .syncplay-queue-remove {
-  min-height: 40px;
+  min-height: 44px;
   border-radius: var(--radius-control);
   border-color: var(--line);
   background: var(--surface);
   color: var(--text);
 }
 
+.syncplay-secondary {
+  padding-inline: 14px;
+}
+
+.syncplay-panel .icon-button,
+.syncplay-controls button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.syncplay-controls button {
+  width: 44px;
+  height: 44px;
+  border-color: var(--line);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.syncplay-controls button:hover:not(:disabled),
+.syncplay-queue-remove:hover:not(:disabled),
+.syncplay-inline-action:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.syncplay-connection,
+.syncplay-status-pill {
+  color: var(--muted);
+}
+
+.syncplay-status-dot,
+.syncplay-provider-dot {
+  background: var(--warning);
+}
+
+.syncplay-provider-dot.is-connected {
+  background: var(--success);
+}
+
 .syncplay-search input {
   min-height: 44px;
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text);
 }
 
 .syncplay-search-results li,
@@ -46,6 +90,91 @@
   background: var(--surface-soft);
 }
 
+.syncplay-search-results li {
+  min-height: 58px;
+}
+
+.syncplay-search-results img,
+.syncplay-result-art,
+.syncplay-track-art {
+  border-radius: 12px;
+}
+
+.syncplay-provider-notice {
+  border-color: var(--line);
+  background: var(--surface-soft);
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.syncplay-error {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--line));
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  color: var(--danger);
+}
+
+.syncplay-seek {
+  width: 100%;
+  min-height: 32px;
+  touch-action: pan-y;
+}
+
+.syncplay-queue {
+  scrollbar-color: var(--surface-raised) transparent;
+}
+
+.syncplay-queue li[aria-current="true"] {
+  background: var(--accent-soft);
+}
+
+.syncplay-queue-remove {
+  padding: 0 10px;
+}
+
 .syncplay-seek {
   accent-color: var(--accent);
+}
+
+.syncplay-invitation {
+  border-color: var(--glass-border);
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(var(--blur-glass));
+}
+
+.syncplay-invitation-actions button {
+  min-height: 44px;
+}
+
+@media (max-width: 600px) {
+  .syncplay-search {
+    flex-wrap: wrap;
+  }
+
+  .syncplay-search input {
+    flex-basis: 100%;
+    font-size: 16px;
+  }
+
+  .syncplay-search > button {
+    width: 100%;
+  }
+
+  .syncplay-provider-connect {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .syncplay-provider-connect > button {
+    width: 100%;
+  }
+
+  .syncplay-session-actions {
+    flex-wrap: wrap;
+  }
+
+  .syncplay-session-actions button {
+    min-height: 44px;
+  }
 }

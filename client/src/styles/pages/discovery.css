@@ -1,0 +1,212 @@
+.directory-page {
+  width: min(100%, 980px);
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 48px);
+  color: var(--text);
+}
+
+.directory-header {
+  margin-bottom: var(--space-6);
+}
+
+.directory-header h1 {
+  margin: var(--space-2) 0;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -.04em;
+}
+
+.directory-header p {
+  max-width: 560px;
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.directory-panel {
+  margin-bottom: var(--space-4);
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+}
+
+.directory-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  color: var(--accent-bright);
+}
+
+.directory-panel-heading h2,
+.contacts-discovery h2 {
+  margin: var(--space-1) 0 0;
+  color: var(--text);
+  font-size: var(--type-title);
+  letter-spacing: -.025em;
+}
+
+.directory-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.directory-person {
+  min-width: 0;
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  background: var(--surface-glass-strong);
+  box-shadow: var(--shadow-inset);
+}
+
+.directory-person-copy {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+
+.directory-person-copy strong {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.directory-person-copy span,
+.contacts-discovery p {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.directory-action {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-glass);
+  color: var(--accent-bright);
+  font-size: var(--type-caption);
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.directory-action:hover {
+  background: var(--accent-soft);
+}
+
+.directory-action svg + svg {
+  margin-left: -5px;
+}
+
+.directory-state,
+.directory-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-4);
+  color: var(--muted);
+  text-align: center;
+}
+
+.directory-state {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.directory-state-error p,
+.directory-empty p {
+  max-width: 440px;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.directory-empty h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--type-body);
+}
+
+.directory-empty-icon {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+  box-shadow: var(--shadow-inset);
+}
+
+.directory-empty .settings-primary-button {
+  text-decoration: none;
+}
+
+.contacts-discovery {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.contacts-discovery > div {
+  flex: 1;
+}
+
+.contacts-discovery p {
+  margin: var(--space-2) 0 0;
+}
+
+@media (max-width: 600px) {
+  .directory-page {
+    padding: var(--space-5) var(--space-4) 112px;
+  }
+
+  .contacts-discovery {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .contacts-discovery > div {
+    min-width: calc(100% - 72px);
+  }
+
+  .contacts-discovery > .settings-primary-button {
+    width: 100%;
+  }
+
+  .directory-action {
+    gap: 0;
+    padding-inline: 10px;
+  }
+
+  .directory-action span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}

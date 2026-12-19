@@ -1,10 +1,14 @@
 .authenticated-layout {
-  background: var(--page);
+  grid-template-columns: 88px minmax(290px, 360px) minmax(0, 1fr);
+  background:
+    radial-gradient(ellipse at 74% 4%, var(--ambient-primary), transparent 38%),
+    radial-gradient(ellipse at 95% 88%, var(--ambient-secondary), transparent 42%),
+    var(--page);
 }
 
 .conversation-sidebar {
   border-right-color: var(--line);
-  background: var(--surface);
+  background: var(--surface-glass);
 }
 
 .workspace-main,
@@ -18,8 +22,17 @@
   box-shadow: none;
 }
 
+.conversation-sidebar > .app-frame {
+  background: transparent;
+}
+
+.workspace-main > .directory-page {
+  width: min(100%, 1120px);
+}
+
 .settings-page,
-.settings-page-shell {
+.settings-page-shell,
+.directory-page {
   color: var(--text);
 }
 

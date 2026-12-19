@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Heart, LockKeyhole, MessageCircleHeart } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, LockKeyhole, MessageCircleHeart, Phone, UserRound } from 'lucide-react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { normalizePhoneNumber, validateRegistration } from '../utils/registrationValidation';
@@ -56,29 +56,23 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="login-page">
-      <div className="login-orbit orbit-one" /><div className="login-orbit orbit-two" />
-      <section className="login-shell">
-        <div className="login-story">
-          <div className="brand-lockup"><span className="brand-mark"><MessageCircleHeart size={21} /></span><span>TwoTalk</span></div>
-          <div className="story-content">
-            <span className="eyebrow"><span className="tiny-heart"><Heart size={12} fill="currentColor" /></span> A QUIETER KIND OF CONNECTION</span>
-            <h1>A private space<br />for your <em>people</em>.</h1>
-            <p>No feeds, no noise — just the people you want to stay close to.</p>
-            <div className="privacy-note"><LockKeyhole size={15} /><span>Your phone number stays private.</span></div>
-          </div>
-          <span className="story-footer">MADE FOR YOUR MOMENTS <span>✦</span></span>
+    <main className="login-page register-page">
+      <div className="login-orbit orbit-one" />
+      <div className="login-orbit orbit-two" />
+      <section className="register-card">
+        <div className="register-brand">
+          <span className="brand-mark"><MessageCircleHeart size={21} /></span>
+          <span>TwoTalk</span>
         </div>
-
-        <div className="login-form-panel register-form-panel">
-          <div className="mobile-brand"><span className="brand-mark"><MessageCircleHeart size={19} /></span> TwoTalk</div>
-          <div className="form-heading">
-            <span className="eyebrow">JOIN TWOTALK</span>
-            <h2>Your account<span>.</span></h2>
-            <p>Start with a username, phone number and a strong password.</p>
-          </div>
-          <form onSubmit={handleSubmit} className="login-form" noValidate>
-            <label htmlFor="phoneNumber">Phone number</label>
+        <div className="form-heading register-heading">
+          <span className="eyebrow">JOIN TWOTALK</span>
+          <h1>Create your account</h1>
+          <p>Make a little more room for the people who matter.</p>
+        </div>
+        <form onSubmit={handleSubmit} className="login-form register-form" noValidate>
+          <label htmlFor="phoneNumber">Phone number</label>
+          <div className="register-input-wrap">
+            <Phone size={18} aria-hidden="true" />
             <input
               id="phoneNumber"
               type="tel"
@@ -91,9 +85,12 @@ export default function RegisterPage() {
               aria-describedby={fieldErrors.phoneNumber ? 'phoneNumber-error' : undefined}
               required
             />
-            {fieldErrors.phoneNumber && <small className="field-error" id="phoneNumber-error">{fieldErrors.phoneNumber}</small>}
+          </div>
+          {fieldErrors.phoneNumber && <small className="field-error" id="phoneNumber-error">{fieldErrors.phoneNumber}</small>}
 
-            <label htmlFor="username">Username</label>
+          <label htmlFor="username">Username</label>
+          <div className="register-input-wrap">
+            <UserRound size={18} aria-hidden="true" />
             <input
               id="username"
               autoComplete="username"
@@ -105,52 +102,67 @@ export default function RegisterPage() {
               aria-describedby={fieldErrors.username ? 'username-error' : undefined}
               required
             />
-            {fieldErrors.username && <small className="field-error" id="username-error">{fieldErrors.username}</small>}
+          </div>
+          {fieldErrors.username && <small className="field-error" id="username-error">{fieldErrors.username}</small>}
 
-            <label htmlFor="password">Password</label>
-            <div className="password-field">
-              <input
-                id="password"
-                autoComplete="new-password"
-                type={visible ? 'text' : 'password'}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="At least 12 characters"
-                maxLength={200}
-                aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={fieldErrors.password ? 'password-error' : undefined}
-                required
-              />
-              <button type="button" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible((value) => !value)}>{visible ? <EyeOff size={17} /> : <Eye size={17} />}</button>
-            </div>
-            {fieldErrors.password && <small className="field-error" id="password-error">{fieldErrors.password}</small>}
-
-            <label htmlFor="confirmPassword">Confirm password</label>
-            <div className="password-field">
-              <input
-                id="confirmPassword"
-                autoComplete="new-password"
-                type={visible ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                placeholder="Enter your password again"
-                maxLength={200}
-                aria-invalid={Boolean(fieldErrors.confirmPassword)}
-                aria-describedby={fieldErrors.confirmPassword ? 'confirmPassword-error' : undefined}
-                required
-              />
-              <button type="button" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible((value) => !value)}>{visible ? <EyeOff size={17} /> : <Eye size={17} />}</button>
-            </div>
-            {fieldErrors.confirmPassword && <small className="field-error" id="confirmPassword-error">{fieldErrors.confirmPassword}</small>}
-
-            <p className="phone-privacy-note">Your phone number is kept private. It is not shown on your profile.</p>
-            {error && <p className="form-alert" role="alert">{error}</p>}
-            <button className="button login-button" disabled={submitting}>
-              {submitting ? 'Creating your account…' : <>Create account <ArrowRight size={17} /></>}
+          <label htmlFor="password">Password</label>
+          <div className="register-input-wrap password-field">
+            <LockKeyhole size={18} aria-hidden="true" />
+            <input
+              id="password"
+              autoComplete="new-password"
+              type={visible ? 'text' : 'password'}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="At least 12 characters"
+              maxLength={200}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? 'password-requirement password-error' : 'password-requirement'}
+              required
+            />
+            <button
+              type="button"
+              aria-label={visible ? 'Hide password' : 'Show password'}
+              onClick={() => setVisible((value) => !value)}
+            >
+              {visible ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
-          </form>
-          <div className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></div>
-        </div>
+          </div>
+          <small className="register-password-hint" id="password-requirement">Use at least 12 characters.</small>
+          {fieldErrors.password && <small className="field-error" id="password-error">{fieldErrors.password}</small>}
+
+          <label htmlFor="confirmPassword">Confirm password</label>
+          <div className="register-input-wrap password-field">
+            <LockKeyhole size={18} aria-hidden="true" />
+            <input
+              id="confirmPassword"
+              autoComplete="new-password"
+              type={visible ? 'text' : 'password'}
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              placeholder="Enter your password again"
+              maxLength={200}
+              aria-invalid={Boolean(fieldErrors.confirmPassword)}
+              aria-describedby={fieldErrors.confirmPassword ? 'confirmPassword-error' : undefined}
+              required
+            />
+            <button
+              type="button"
+              aria-label={visible ? 'Hide password' : 'Show password'}
+              onClick={() => setVisible((value) => !value)}
+            >
+              {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
+          {fieldErrors.confirmPassword && <small className="field-error" id="confirmPassword-error">{fieldErrors.confirmPassword}</small>}
+
+          <p className="phone-privacy-note">Your phone number is kept private. It is not shown on your profile.</p>
+          {error && <p className="form-alert" role="alert">{error}</p>}
+          <button className="button login-button" disabled={submitting}>
+            {submitting ? 'Creating your account…' : <>Create account <ArrowRight size={17} /></>}
+          </button>
+        </form>
+        <div className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></div>
       </section>
       <p className="login-copyright">A little more personal. <span>© TwoTalk</span></p>
     </main>

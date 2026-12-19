@@ -1,13 +1,25 @@
 .call-overlay {
+  z-index: 90;
   padding: var(--space-5);
+}
+
+.call-overlay.call-overlay-video {
+  background: var(--media-control-surface);
+  backdrop-filter: none;
 }
 
 .audio-call-card {
   width: min(100%, 420px);
+  max-height: calc(var(--visual-viewport-height, 100dvh) - 32px);
+  overflow-y: auto;
   padding: clamp(28px, 5vw, 44px);
   border: 1px solid var(--line);
   border-radius: var(--radius-dialog);
   box-shadow: var(--shadow-dialog);
+  background:
+    radial-gradient(ellipse at 50% 0, var(--accent-soft), transparent 58%),
+    var(--surface-glass-strong);
+  backdrop-filter: blur(var(--blur-glass));
 }
 
 .audio-call-card h2 {
@@ -15,6 +27,7 @@
   font-family: inherit;
   font-size: 1.65rem;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .call-status-copy,
@@ -24,15 +37,27 @@
   font-size: var(--type-small);
 }
 
+.call-status-copy {
+  max-width: 32ch;
+  line-height: 1.55;
+}
+
+.call-controls {
+  flex-wrap: wrap;
+  gap: clamp(8px, 2vw, 16px);
+}
+
 .call-control {
   width: 68px;
-  min-height: 82px;
+  min-width: 44px;
+  min-height: 86px;
   color: var(--text);
 }
 
 .call-control svg {
   width: 56px;
   height: 56px;
+  flex: 0 0 56px;
   padding: 17px;
   background: var(--surface-raised);
   color: var(--text);
@@ -41,6 +66,7 @@
 .call-control span {
   color: var(--muted);
   font-size: var(--type-caption);
+  line-height: 1.25;
 }
 
 .call-control-muted svg,
@@ -59,8 +85,107 @@
   background: #101614;
 }
 
+.video-call-top {
+  width: min(calc(100% - 32px), 620px);
+}
+
+.video-person,
+.video-call-duration {
+  border-color: var(--media-control-border);
+  background: var(--media-control-surface);
+  color: var(--text-on-scrim);
+  backdrop-filter: blur(var(--blur-glass));
+}
+
+.video-call-controls {
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+}
+
+.video-call-controls .call-control {
+  width: 68px;
+  min-height: 84px;
+}
+
+.video-call-controls .call-control span {
+  color: var(--text-on-scrim);
+}
+
+.video-call-controls .call-control svg {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.video-call-controls .call-control-muted svg,
+.video-call-controls .call-control-end svg,
+.video-call-controls .call-control-decline svg {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.video-call-controls .call-control-accept svg {
+  background: var(--success);
+  color: var(--on-success);
+}
+
 .call-control:focus-visible,
 .video-call-stage button:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--text-on-scrim);
   outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .audio-call-card {
+    max-height: var(--visual-viewport-height, 100dvh);
+    padding: 34px 20px max(24px, env(safe-area-inset-bottom));
+  }
+
+  .video-call-top {
+    top: max(14px, env(safe-area-inset-top));
+    width: calc(100% - 24px);
+  }
+
+  .video-person {
+    max-width: 62%;
+    min-height: 44px;
+    padding: 5px 10px 5px 6px;
+    font-size: var(--type-caption);
+  }
+
+  .video-call-duration {
+    max-width: 42%;
+    overflow: hidden;
+    padding: 9px 10px;
+    font-size: var(--type-caption);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .video-call-controls {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+
+  .video-call-controls .call-control {
+    width: 58px;
+    min-height: 78px;
+  }
+
+  .video-call-controls .call-control svg {
+    width: 48px;
+    height: 48px;
+    flex-basis: 48px;
+    padding: 14px;
+  }
+
+  .video-call-controls .call-control span {
+    font-size: 10px;
+  }
+
+  .local-video-wrap {
+    right: max(14px, env(safe-area-inset-right));
+    bottom: calc(108px + env(safe-area-inset-bottom));
+    width: clamp(92px, 28vw, 170px);
+  }
 }

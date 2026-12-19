@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 export function getMenuPosition(x, y, itemCount) {
   const width = 216;
-  const height = itemCount * 44 + 12;
+  const height = itemCount * 44 + 14;
   return {
     left: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
     top: Math.max(8, Math.min(y, window.innerHeight - height - 8))

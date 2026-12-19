@@ -7,6 +7,7 @@ import ConversationSidebar from './ConversationSidebar';
 import InstallPrompt from './InstallPrompt';
 import NotificationOnboarding from './NotificationOnboarding';
 import SyncPlayInvitationDialog from './SyncPlayInvitationDialog';
+import WorkspaceNavigation from './WorkspaceNavigation';
 import { useAuth } from '../context/AuthContext';
 import { AuthenticatedAppContext } from '../context/AuthenticatedAppContext';
 import useCall from '../hooks/useCall';
@@ -29,6 +30,8 @@ export default function AuthenticatedApp() {
   const navigateRef = useRef(navigate);
   const activeConversationId = location.pathname.match(/^\/chat\/([^/]+)\/?$/)?.[1] ?? null;
   const isSettingsRoute = location.pathname === '/settings' || location.pathname.startsWith('/settings/');
+  const isHomeRoute = location.pathname === '/';
+  const hasActiveMainPage = !activeConversationId && !isHomeRoute;
   const [conversations, setConversations] = useState([]);
   const conversation = conversations.find((item) => String(item._id) === String(activeConversationId)) ?? null;
   const [conversationLoading, setConversationLoading] = useState(true);
@@ -557,7 +560,8 @@ export default function AuthenticatedApp() {
 
   return (
     <AuthenticatedAppContext.Provider value={contextValue}>
-      <div className={`authenticated-layout ${activeConversationId ? 'has-active-chat' : ''} ${isSettingsRoute ? 'has-active-settings' : ''}`}>
+      <div className={`authenticated-layout ${activeConversationId ? 'has-active-chat' : ''} ${isSettingsRoute ? 'has-active-settings' : ''} ${isHomeRoute ? 'has-active-home' : ''} ${hasActiveMainPage ? 'has-active-page' : ''}`}>
+        <WorkspaceNavigation />
         <ConversationSidebar />
         <main className="workspace-main">
           <Outlet context={contextValue} />

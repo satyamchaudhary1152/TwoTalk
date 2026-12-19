@@ -5,7 +5,7 @@
 
 .settings-profile-editor {
   gap: var(--space-4);
-  border-color: var(--line);
+  border-color: var(--glass-border);
 }
 
 .settings-profile-copy strong {
@@ -20,7 +20,7 @@
 }
 
 .profile-photo-viewer {
-  background: rgba(5, 9, 8, .82);
+  background: var(--modal-scrim);
 }
 
 .profile-photo-close {

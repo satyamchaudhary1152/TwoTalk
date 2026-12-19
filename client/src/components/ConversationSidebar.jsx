@@ -339,22 +339,26 @@ export default function ConversationSidebar() {
 
         <section className="conversation-list-content" aria-labelledby="conversation-list-title">
           <div className="conversation-list-title-row">
-            <div>
+            <div className="conversation-list-title-copy">
               <span className="eyebrow">PRIVATE CONNECTIONS</span>
-              <h1 id="conversation-list-title">Conversations</h1>
+              <div className="conversation-list-heading">
+                <h1 id="conversation-list-title">Conversations</h1>
+                <span className="private-count">{visibleConversations.length} private {visibleConversations.length === 1 ? 'chat' : 'chats'}</span>
+              </div>
             </div>
-            <div className="conversation-list-title-actions">
-              <span className="private-count">{visibleConversations.length} private {visibleConversations.length === 1 ? 'chat' : 'chats'}</span>
+            <div className="conversation-list-action-buttons">
               <button type="button" className="new-chat-button" onClick={() => setNewChatOpen(true)}>
                 <Plus size={16} /><span>New chat</span>
               </button>
               <button
                 type="button"
                 className="delete-all-button"
+                aria-label="Clear all conversations for me"
+                title="Clear all for me"
                 onClick={() => openConfirmation('all')}
                 disabled={!conversations.length || conversationLoading}
               >
-                <Trash2 size={14} />Clear all for me
+                <Trash2 size={16} /><span>Clear all for me</span>
               </button>
             </div>
           </div>

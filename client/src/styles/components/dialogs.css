@@ -2,8 +2,17 @@
 .profile-photo-viewer,
 .syncplay-invitation-backdrop,
 .call-overlay {
-  background: rgba(8, 14, 12, .62);
+  background: var(--modal-scrim);
   backdrop-filter: blur(8px);
+}
+
+.modal-backdrop {
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(12px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+  overscroll-behavior: contain;
 }
 
 .new-chat-dialog,
@@ -13,11 +22,22 @@
   box-shadow: var(--shadow-dialog);
 }
 
+.deletion-confirm-card,
+.new-chat-dialog {
+  border-color: var(--glass-border);
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(var(--blur-glass));
+}
+
 .delete-action-menu {
+  max-width: calc(100vw - 16px);
+  max-height: calc(var(--visual-viewport-height, 100dvh) - 16px);
+  overflow: auto;
   border-color: var(--line);
   border-radius: var(--radius-card);
-  background: var(--surface);
+  background: var(--surface-glass-strong);
   box-shadow: var(--shadow-popover);
+  backdrop-filter: blur(var(--blur-glass));
 }
 
 .delete-action-menu button {
@@ -31,4 +51,39 @@
 .syncplay-invitation p {
   color: var(--muted);
   font-size: var(--type-small);
+}
+
+.deletion-close {
+  width: 44px;
+  height: 44px;
+}
+
+.deletion-confirm-actions button {
+  min-width: 88px;
+  min-height: 44px;
+  border-radius: var(--radius-control);
+}
+
+.deletion-confirm-button {
+  border-color: transparent;
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.new-chat-dialog {
+  max-height: calc(var(--visual-viewport-height, 100dvh) - 32px);
+}
+
+@media (max-width: 600px) {
+  .deletion-confirm-card {
+    padding: 22px 18px;
+  }
+
+  .deletion-confirm-actions {
+    flex-direction: column-reverse;
+  }
+
+  .deletion-confirm-actions button {
+    width: 100%;
+  }
 }

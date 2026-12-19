@@ -21,9 +21,9 @@
 .notification-enable-button,
 .image-send-button {
   border: 1px solid var(--accent);
-  background: var(--accent);
+  background: linear-gradient(145deg, var(--accent-bright), var(--accent));
   color: var(--on-accent);
-  box-shadow: none;
+  box-shadow: 0 8px 18px var(--accent-soft), inset 0 1px 0 var(--glass-highlight);
 }
 
 .button:hover:not(:disabled),
@@ -41,8 +41,8 @@
 .settings-secondary-button,
 .delete-all-button,
 .notification-dismiss-button {
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  background: var(--surface-glass);
   color: var(--text);
 }
 
@@ -55,8 +55,8 @@
 }
 
 .settings-danger-button {
-  border: 1px solid color-mix(in srgb, var(--danger) 38%, var(--line));
-  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--danger) 38%, var(--glass-border));
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface-glass));
   color: var(--danger);
 }
 

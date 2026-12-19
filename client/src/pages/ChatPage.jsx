@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Camera, Check, CheckCheck, Headphones, MessageCircle, Mic, MoreHorizontal,
+  ArrowDown, ArrowLeft, ArrowUp, Camera, Check, CheckCheck, Headphones, ImagePlus, MessageCircle, Mic, MoreHorizontal,
   Phone, PhoneCall, Plus, Reply, Send, Smile, Video, Wifi, WifiOff, X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -160,6 +160,7 @@ export default function ChatPage() {
   const [cursor, setCursor] = useState(null);
   const [partnerTyping, setPartnerTyping] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [attachmentOpen, setAttachmentOpen] = useState(false);
   const [imagePreview, setImagePreview] = useState(null);
   const [imageViewer, setImageViewer] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(null);
@@ -180,6 +181,43 @@ export default function ChatPage() {
   const bottomRef = useRef(null);
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
+  const attachmentMenuRef = useRef(null);
+  const attachmentButtonRef = useRef(null);
+  const imageViewerCloseRef = useRef(null);
+
+  useEffect(() => {
+    if (!attachmentOpen) return undefined;
+    function dismissAttachmentMenu(event) {
+      if (attachmentMenuRef.current?.contains(event.target)) return;
+      setAttachmentOpen(false);
+    }
+    function handleAttachmentKeyDown(event) {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setAttachmentOpen(false);
+      attachmentButtonRef.current?.focus();
+    }
+    document.addEventListener('pointerdown', dismissAttachmentMenu);
+    document.addEventListener('keydown', handleAttachmentKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', dismissAttachmentMenu);
+      document.removeEventListener('keydown', handleAttachmentKeyDown);
+    };
+  }, [attachmentOpen]);
+
+  useEffect(() => {
+    if (!imageViewer) return undefined;
+    const previousFocus = document.activeElement;
+    imageViewerCloseRef.current?.focus();
+    function closeImageViewer(event) {
+      if (event.key === 'Escape') setImageViewer(null);
+    }
+    document.addEventListener('keydown', closeImageViewer);
+    return () => {
+      document.removeEventListener('keydown', closeImageViewer);
+      previousFocus?.focus?.();
+    };
+  }, [imageViewer]);
 
   useEffect(() => {
   if (!partner?._id) {
@@ -267,6 +305,8 @@ export default function ChatPage() {
     setReplyTarget(null);
     setEditingMessage(null);
     setText('');
+    setEmojiOpen(false);
+    setAttachmentOpen(false);
     setLoadingOlder(false);
     setHasMore(false);
     setCursor(null);
@@ -710,6 +750,7 @@ export default function ChatPage() {
     setMessages((list) => sortAndMerge(list, [optimistic]));
     setText('');
     setReplyTarget(null);
+    setAttachmentOpen(false);
     textRef.current?.focus({ preventScroll: true });
     if (textRef.current) textRef.current.style.height = 'auto';
     setEmojiOpen(false);
@@ -784,6 +825,7 @@ export default function ChatPage() {
   }
 
   function chooseFile(event) {
+    setAttachmentOpen(false);
     const file = event.target.files?.[0];
     if (!file) return;
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -1049,7 +1091,10 @@ export default function ChatPage() {
               <span className={`presence-dot ${partner?.isOnline ? 'online' : ''}`} />
             </button>
             <div className="partner-info">
-              <strong>{partner?.displayName ?? 'Your person'}{conversation.unreadCount > 0 && <span className="unread-badge">{conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}</span>}</strong>
+              <strong>
+                <span className="partner-display-name">{partner?.displayName ?? 'Your person'}</span>
+                {conversation.unreadCount > 0 && <span className="unread-badge">{conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}</span>}
+              </strong>
               <span className={partner?.isOnline ? 'online-label' : ''}>{partnerTyping ? <><i className="typing-dots"><b /><b /><b /></i> typing</> : partner?.isOnline ? 'Online now' : lastSeen}</span>
             </div>
           </div>
@@ -1106,7 +1151,15 @@ export default function ChatPage() {
             <div className="message-list">
               {messages.map((message, index) => {
                 const previous = messages[index - 1];
-                const newDay = !previous || new Date(previous.createdAt).toDateString() !== new Date(message.createdAt).toDateString();
+                const messageDate = new Date(message.createdAt);
+                const previousDate = previous ? new Date(previous.createdAt) : null;
+                const newDay = !previousDate || previousDate.toDateString() !== messageDate.toDateString();
+                const groupedWithPrevious = Boolean(previous
+                  && !newDay
+                  && message.type !== 'call'
+                  && previous.type !== 'call'
+                  && message.senderId === previous.senderId
+                  && Math.abs(messageDate.getTime() - previousDate.getTime()) <= 5 * 60 * 1000);
                 const own = message.senderId === user._id;
                 const reactions = message.reactions ?? [];
                 const reactionSummary = summarizeReactions(reactions);
@@ -1118,8 +1171,8 @@ export default function ChatPage() {
                 return (
                   <div key={messageKey}>
                     {newDay && <div className="date-divider"><span>{initials(message.createdAt)}</span></div>}
-                    <div className={`message-row ${own ? 'message-own' : 'message-theirs'}`}>
-                      {!own && <Avatar user={partner} size="xs" className="message-avatar" />}
+                    <div className={`message-row ${own ? 'message-own' : 'message-theirs'} ${groupedWithPrevious ? 'message-grouped' : ''}`}>
+                      {!own && !groupedWithPrevious && <Avatar user={partner} size="xs" className="message-avatar" />}
                       <article
                         ref={(element) => {
                           if (!message._id) return;
@@ -1127,7 +1180,7 @@ export default function ChatPage() {
                           else messageElements.current.delete(message._id);
                         }}
                         data-message-id={message._id}
-                        className={`message-bubble ${own ? 'bubble-own' : 'bubble-theirs'} ${message.pending ? 'bubble-pending' : ''} ${reactionTarget === messageKey ? 'message-actions-open' : ''}`}
+                        className={`message-bubble ${own ? 'bubble-own' : 'bubble-theirs'} ${groupedWithPrevious ? 'message-grouped' : ''} ${message.pending ? 'bubble-pending' : ''} ${reactionTarget === messageKey ? 'message-actions-open' : ''}`}
                         style={isSwipeTarget ? { transform: `translateX(${swipeGesture.offset}px)` } : undefined}
                         onContextMenu={(event) => onMessageContextMenu(message, event)}
                         onPointerDown={(event) => onMessagePointerDown(message, event)}
@@ -1139,9 +1192,9 @@ export default function ChatPage() {
                         {isSwipeTarget && <span className="reply-swipe-indicator" style={{ opacity: Math.min(swipeGesture.offset / 64, 1) }}><Reply size={17} /></span>}
                         {message._id && message.type !== 'call' && <>
                           <div className={`message-tools ${reactionTarget === messageKey ? 'reaction-tools-open' : ''}`}>
-                            {QUICK_REACTIONS.map((emoji) => <button key={emoji} aria-label={`React with ${emoji}`} onClick={() => { setReaction(message, emoji); setReactionTarget(null); }}>{emoji}</button>)}
+                            {QUICK_REACTIONS.map((emoji) => <button key={emoji} type="button" aria-label={`React with ${emoji}`} onClick={() => { setReaction(message, emoji); setReactionTarget(null); }}>{emoji}</button>)}
                           </div>
-                          <button className="mobile-reaction-toggle" aria-label="Choose a reaction" onClick={() => setReactionTarget((target) => target === messageKey ? null : messageKey)}><Smile size={13} /></button>
+                          <button type="button" className="mobile-reaction-toggle" aria-label="Choose a reaction" onClick={() => setReactionTarget((target) => target === messageKey ? null : messageKey)}><Smile size={15} /></button>
                         </>}
                         {message._id && <button
                           type="button"
@@ -1208,9 +1261,8 @@ export default function ChatPage() {
               <div ref={bottomRef} className="scroll-anchor" />
             </div>
           )}
+          {showScrollDown && <button className="scroll-down-button" aria-label="Scroll to latest message" onClick={() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' })}><ArrowDown size={17} /></button>}
         </section>
-
-        {showScrollDown && <button className="scroll-down-button" aria-label="Scroll to latest message" onClick={() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' })}><ArrowDown size={17} /></button>}
 
         <form className="composer-wrap" onSubmit={sendText}>
           {emojiOpen && <div className="emoji-popover"><Suspense fallback={<div className="emoji-loading"><span className="spinner small" /> Loading emoji…</div>}><EmojiPicker className="twotalk-emoji-picker" emojiStyle="native" theme={theme === 'daylight' ? 'light' : 'dark'} onEmojiClick={(emoji) => { updateTyping(text + emoji.emoji); textRef.current?.focus(); }} width={310} height={350} searchDisabled={false} skinTonesDisabled /></Suspense></div>}
@@ -1226,9 +1278,24 @@ export default function ChatPage() {
             <button type="button" className="edit-cancel-button" onClick={cancelEdit} disabled={editSaving}>Cancel</button>
           </div>}
           <div className={`composer-input-row ${hasDraft ? 'composer-input-row-has-draft' : ''} ${editingMessage ? 'composer-input-row-editing' : ''}`}>
-            <button type="button" className={`composer-tool ${emojiOpen ? 'tool-active' : ''}`} aria-label="Open emoji picker" aria-expanded={emojiOpen} aria-hidden={hasDraft || undefined} tabIndex={hasDraft ? -1 : undefined} onClick={() => setEmojiOpen((value) => !value)}><Smile size={20} /></button>
-            <button type="button" className="composer-tool" aria-label="Attach image" title="Attach image" aria-hidden={hasDraft || undefined} tabIndex={hasDraft ? -1 : undefined} onClick={() => fileRef.current?.click()}><Plus size={21} /></button>
-            <button type="button" className="composer-tool" aria-label="Take a photo" title="Take a photo" aria-hidden={hasDraft || undefined} tabIndex={hasDraft ? -1 : undefined} onClick={() => cameraRef.current?.click()}><Camera size={19} /></button>
+            <button type="button" className={`composer-tool ${emojiOpen ? 'tool-active' : ''}`} aria-label="Open emoji picker" aria-expanded={emojiOpen} onClick={() => { setAttachmentOpen(false); setEmojiOpen((value) => !value); }}><Smile size={20} /></button>
+            <div className="attachment-menu-wrap" ref={attachmentMenuRef}>
+              <button
+                ref={attachmentButtonRef}
+                type="button"
+                className={`composer-tool attachment-trigger ${attachmentOpen ? 'tool-active' : ''}`}
+                aria-label="Attach a photo"
+                aria-expanded={attachmentOpen}
+                aria-controls="chat-attachment-menu"
+                onClick={() => { setEmojiOpen(false); setAttachmentOpen((value) => !value); }}
+              >
+                <Plus size={21} />
+              </button>
+              {attachmentOpen && <div className="attachment-menu" id="chat-attachment-menu" role="group" aria-label="Choose a photo source">
+                <button type="button" onClick={() => { setAttachmentOpen(false); fileRef.current?.click(); }}><ImagePlus size={18} /><span>Choose an image</span></button>
+                <button type="button" onClick={() => { setAttachmentOpen(false); cameraRef.current?.click(); }}><Camera size={18} /><span>Take a photo</span></button>
+              </div>}
+            </div>
             <input ref={fileRef} hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={chooseFile} />
             <input ref={cameraRef} hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif" capture="environment" onChange={chooseFile} />
             <textarea
@@ -1252,7 +1319,10 @@ export default function ChatPage() {
                   event.preventDefault();
                   sendText(event);
                 }
-                if (event.key === 'Escape') setEmojiOpen(false);
+                if (event.key === 'Escape') {
+                  setEmojiOpen(false);
+                  setAttachmentOpen(false);
+                }
               }}
               placeholder="Message"
               maxLength={5000}
@@ -1279,8 +1349,8 @@ export default function ChatPage() {
           <small>JPG, PNG, WebP or GIF · up to 5 MB</small>
         </section>
       </div>}
-      {imageViewer && <div className="image-viewer" onClick={() => setImageViewer(null)} role="presentation">
-        <button className="icon-button viewer-close" aria-label="Close image" onClick={() => setImageViewer(null)}><X size={22} /></button>
+      {imageViewer && <div className="image-viewer" onClick={() => setImageViewer(null)} role="dialog" aria-modal="true" aria-label="Shared image viewer">
+        <button ref={imageViewerCloseRef} type="button" className="icon-button viewer-close" aria-label="Close image" onClick={() => setImageViewer(null)}><X size={22} /></button>
         {chatPreferences.media.saveReceivedMedia && <a className="viewer-download" href={imageViewer.replace('/image/upload/', '/image/upload/fl_attachment/')} download onClick={(event) => event.stopPropagation()}>Download</a>}
         <img src={imageViewer} alt="Shared full size" onClick={(event) => event.stopPropagation()} />
       </div>}

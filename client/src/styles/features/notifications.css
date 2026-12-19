@@ -1,10 +1,15 @@
 .notification-onboarding {
   width: min(400px, calc(100vw - 32px));
+  z-index: 16;
 }
 
 .notification-onboarding-card,
 .install-prompt {
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  background: var(--surface-glass-strong);
   box-shadow: var(--shadow-popover);
+  backdrop-filter: blur(var(--blur-glass));
 }
 
 .notification-onboarding-heading h2,
@@ -21,5 +26,60 @@
 }
 
 .install-prompt {
+  z-index: 15;
+  min-height: 64px;
   padding: var(--space-3);
+}
+
+.notification-onboarding-card {
+  padding: var(--space-4);
+}
+
+.notification-onboarding-actions {
+  gap: var(--space-2);
+}
+
+.notification-onboarding-actions button,
+.install-prompt .button,
+.install-prompt .icon-button {
+  min-height: 44px;
+}
+
+.notification-enable-button {
+  padding-inline: 14px;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.notification-dismiss-button {
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.notification-dismiss-button:hover {
+  background: var(--surface-hover);
+}
+
+.install-prompt .button-small {
+  padding-inline: 13px;
+  border-radius: var(--radius-control);
+}
+
+@media (max-width: 700px) {
+  .notification-onboarding-card {
+    padding: var(--space-3);
+  }
+
+  .notification-onboarding-actions {
+    align-items: stretch;
+  }
+
+  .notification-onboarding-actions button {
+    flex: 1 1 auto;
+  }
 }
