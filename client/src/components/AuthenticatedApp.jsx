@@ -8,6 +8,7 @@ import InstallPrompt from './InstallPrompt';
 import NotificationOnboarding from './NotificationOnboarding';
 import SyncPlayInvitationDialog from './SyncPlayInvitationDialog';
 import WorkspaceNavigation from './WorkspaceNavigation';
+import WorkspaceResizeHandle from './WorkspaceResizeHandle';
 import { useAuth } from '../context/AuthContext';
 import { AuthenticatedAppContext } from '../context/AuthenticatedAppContext';
 import useCall from '../hooks/useCall';
@@ -16,6 +17,13 @@ import { api, socketUrl } from '../services/api';
 import { musicProviderAdapter } from '../utils/musicProviderAdapter';
 import { getSavedTheme, THEMES } from '../utils/themes';
 import { getPushDeviceId } from '../utils/pushNotifications';
+import {
+  clampConversationSidebarWidth,
+  DEFAULT_CONVERSATION_SIDEBAR_WIDTH,
+  getConversationSidebarWidthBounds
+} from '../utils/conversationSidebarWidth';
+
+const CONVERSATION_SIDEBAR_WIDTH_KEY = 'twotalk-conversation-sidebar-width';
 
 function messageIsNewer(message, previous) {
   if (!previous) return true;
@@ -39,6 +47,17 @@ export default function AuthenticatedApp() {
   const [socket, setSocket] = useState(null);
   const [connected, setConnected] = useState(false);
   const [theme, setTheme] = useState(getSavedTheme);
+  const [sidebarViewportWidth, setSidebarViewportWidth] = useState(() => window.innerWidth);
+  const [conversationSidebarWidth, setConversationSidebarWidth] = useState(
+    () => clampConversationSidebarWidth(DEFAULT_CONVERSATION_SIDEBAR_WIDTH, window.innerWidth)
+  );
+  const [sidebarWidthLoaded, setSidebarWidthLoaded] = useState(false);
+  const [sidebarDragging, setSidebarDragging] = useState(false);
+  const sidebarStorageErrorShown = useRef(false);
+  const sidebarWidthBounds = useMemo(
+    () => getConversationSidebarWidthBounds(sidebarViewportWidth),
+    [sidebarViewportWidth]
+  );
   const [chatPreferences, setChatPreferences] = useState({
     wallpaper: { type: 'default', value: '', customImageUrl: '' },
     messages: { enterToSend: true, linkPreviews: true, showTimestamps: true },
@@ -59,6 +78,48 @@ export default function AuthenticatedApp() {
   conversationsRef.current = conversations;
   activeConversationRef.current = activeConversationId;
   navigateRef.current = navigate;
+
+  useEffect(() => {
+    try {
+      const savedWidth = window.localStorage.getItem(CONVERSATION_SIDEBAR_WIDTH_KEY);
+      if (savedWidth !== null && savedWidth.trim() !== '') {
+        setConversationSidebarWidth(
+          clampConversationSidebarWidth(savedWidth, window.innerWidth)
+        );
+      }
+    } catch (error) {
+      toast.error(`The conversation list width could not be restored: ${error.message}`);
+    } finally {
+      setSidebarWidthLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const updateViewportWidth = () => setSidebarViewportWidth(window.innerWidth);
+    window.addEventListener('resize', updateViewportWidth);
+    return () => window.removeEventListener('resize', updateViewportWidth);
+  }, []);
+
+  useEffect(() => {
+    setConversationSidebarWidth((currentWidth) => (
+      clampConversationSidebarWidth(currentWidth, sidebarViewportWidth)
+    ));
+  }, [sidebarViewportWidth]);
+
+  useEffect(() => {
+    if (!sidebarWidthLoaded) return;
+    try {
+      window.localStorage.setItem(
+        CONVERSATION_SIDEBAR_WIDTH_KEY,
+        String(conversationSidebarWidth)
+      );
+    } catch (error) {
+      if (!sidebarStorageErrorShown.current) {
+        toast.error(`The conversation list width could not be saved: ${error.message}`);
+        sidebarStorageErrorShown.current = true;
+      }
+    }
+  }, [conversationSidebarWidth, sidebarWidthLoaded]);
 
   useEffect(() => {
     let active = true;
@@ -560,10 +621,22 @@ export default function AuthenticatedApp() {
 
   return (
     <AuthenticatedAppContext.Provider value={contextValue}>
-      <div className={`authenticated-layout ${activeConversationId ? 'has-active-chat' : ''} ${isSettingsRoute ? 'has-active-settings' : ''} ${isHomeRoute ? 'has-active-home' : ''} ${hasActiveMainPage ? 'has-active-page' : ''}`}>
+      <div
+        className={`authenticated-layout ${activeConversationId ? 'has-active-chat' : ''} ${isSettingsRoute ? 'has-active-settings' : ''} ${isHomeRoute ? 'has-active-home' : ''} ${hasActiveMainPage ? 'has-active-page' : ''} ${sidebarDragging ? 'is-resizing-sidebar' : ''}`}
+        style={{ '--conversation-sidebar-width': `${conversationSidebarWidth}px` }}
+      >
         <WorkspaceNavigation />
         <ConversationSidebar />
-        <main className="workspace-main">
+        <WorkspaceResizeHandle
+          width={conversationSidebarWidth}
+          minWidth={sidebarWidthBounds.min}
+          maxWidth={sidebarWidthBounds.max}
+          onResize={(width) => setConversationSidebarWidth(
+            clampConversationSidebarWidth(width, sidebarViewportWidth)
+          )}
+          onDraggingChange={setSidebarDragging}
+        />
+        <main className="workspace-main" id="main-workspace">
           <Outlet context={contextValue} />
         </main>
       </div>
