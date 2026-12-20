@@ -9,6 +9,7 @@
     "seed": "node src/scripts/seed.js",
     "audit:auth-indexes": "node src/scripts/auditAuthIndexes.js",
     "migrate:auth-indexes": "node src/scripts/migrateAuthIndexes.js",
+    "migrate:group-message-index": "node src/scripts/migrateGroupMessageIndex.js",
     "test": "node --test"
   },
   "dependencies": {

@@ -14,6 +14,8 @@ import SettingsPage from './pages/SettingsPage';
 import CallsPage from './pages/CallsPage';
 import ContactsPage from './pages/ContactsPage';
 import GroupsPage from './pages/GroupsPage';
+import GroupJoinPage from './pages/GroupJoinPage';
+import GroupChatPage from './pages/GroupChatPage';
 import { getSavedTheme, THEMES } from './utils/themes';
 import './styles/index.css';
 
@@ -39,6 +41,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             <Route path="calls" element={<CallsPage />} />
             <Route path="contacts" element={<ContactsPage />} />
             <Route path="groups" element={<GroupsPage />} />
+            <Route path="groups/join/:token" element={<GroupJoinPage />} />
+            <Route path="groups/:groupId" element={<GroupChatPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="settings/:category" element={<SettingsPage />} />
           </Route>

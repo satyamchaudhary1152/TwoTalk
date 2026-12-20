@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { env } from '../config/env.js';
 import { User } from '../models/User.js';
 import { Conversation } from '../models/Conversation.js';
+import { Group } from '../models/Group.js';
 import { Message } from '../models/Message.js';
 import { assertConversationAccess } from '../services/conversation.js';
 import { assertReplyTarget, createMessage, serializeMessageWithReply } from '../services/messages.js';
@@ -17,6 +18,7 @@ import { socketUserIsAllowed } from '../middleware/auth.js';
 import { isTrustedOrigin } from '../utils/origins.js';
 import { registerCallHandlers, terminateCallForUser } from './calls.js';
 import { registerSyncPlayHandlers } from './syncPlay.js';
+import { registerGroupHandlers } from './groups.js';
 import {
   registerActiveDeviceSocket,
   removeActiveDeviceSocket,
@@ -27,6 +29,7 @@ import { findActiveSession } from '../services/sessions.js';
 let io;
 const userConnections = new Map();
 const roomName = (conversationId) => `conversation:${conversationId}`;
+const groupRoomName = (groupId) => `group:${groupId}`;
 const userRoom = (userId) => `user:${userId}`;
 const sessionRoom = (sessionId) => `session:${sessionId}`;
 const acknowledge = (callback, response) => {
@@ -83,6 +86,40 @@ export function emitToConversation(conversation, event, payload, exceptUserId = 
 export function emitToUser(userId, event, payload) {
   if (!io) return;
   io.to(userRoom(String(userId))).emit(event, payload);
+}
+
+export function emitToGroup(groupId, event, payload) {
+  if (!io) return;
+  io.to(groupRoomName(String(groupId))).emit(event, payload);
+}
+
+export async function emitPresenceForGroups(userId, isOnline) {
+  if (!io) return;
+  const groups = await Group.find({
+    'members.userId': userId,
+    deletedAt: null
+  }).select('_id');
+  for (const group of groups) {
+    emitToGroup(group._id, 'group_presence_updated', {
+      groupId: String(group._id),
+      userId: String(userId),
+      isOnline: Boolean(isOnline)
+    });
+  }
+}
+
+export async function removeUserFromGroupSockets(groupId, userId) {
+  if (!io) return;
+  await io.in(userRoom(String(userId))).socketsLeave(groupRoomName(String(groupId)));
+  emitToUser(userId, 'group_access_revoked', { groupId: String(groupId) });
+}
+
+export async function removeGroupSockets(group) {
+  if (!io) return;
+  await io.in(groupRoomName(String(group._id))).socketsLeave(groupRoomName(String(group._id)));
+  for (const member of group.members) {
+    emitToUser(member.userId, 'group_access_revoked', { groupId: String(group._id) });
+  }
 }
 
 export function isUserConnected(userId) {
@@ -236,6 +273,7 @@ socket.data.sessionId = payload.sid;
           const lastSeen = new Date();
           await User.updateOne({ _id: user._id }, { $set: { isOnline: false, lastSeen } });
           await emitPresenceForUser(user._id);
+          await emitPresenceForGroups(user._id, false);
         } else {
           userConnections.set(userId, activeConnections - 1);
         }
@@ -374,11 +412,17 @@ registerActiveDeviceSocket(userId, socket.data.deviceId, socket.id);
         user,
         getActiveConversation: () => socket.data.activeConversation
       });
+      registerGroupHandlers({
+        socket,
+        user,
+        emitToGroup: (groupId, event, payload) => io.to(groupRoomName(String(groupId))).emit(event, payload)
+      });
 
       if (existingConnections === 0) {
         await User.updateOne({ _id: user._id }, { $set: { isOnline: true } });
         if (!socket.connected) return;
         await emitPresenceForUser(user._id);
+        await emitPresenceForGroups(user._id, true);
       }
     } catch (error) {
       console.error('Socket connection setup failed:', error);

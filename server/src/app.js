@@ -21,6 +21,8 @@ import { isTrustedOrigin, isUnsafeMethod } from './utils/origins.js';
 import sessionsRoutes from './routes/sessions.js';
 import storageRoutes from './routes/storage.js';
 import supportReportsRoutes from './routes/supportReports.js';
+import groupsRoutes from './routes/groups.js';
+import studyRoutes from './routes/study.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -75,6 +77,20 @@ const appleMusicTokenLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many Apple Music token requests. Try again later.' }
 });
+const groupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many group requests. Try again later.' }
+});
+const studyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many study requests. Try again later.' }
+});
 
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
@@ -94,5 +110,7 @@ app.use('/api/uploads', uploadLimiter, uploadRoutes);
 app.use('/api/auth/sessions', sessionsRoutes);
 app.use('/api/storage', storageRoutes);
 app.use('/api/support/reports', supportReportsRoutes);
+app.use('/api/groups', groupLimiter, groupsRoutes);
+app.use('/api/study', studyLimiter, studyRoutes);
 app.use(notFound);
 app.use(errorHandler);

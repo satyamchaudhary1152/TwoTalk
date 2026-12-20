@@ -11,6 +11,7 @@ import WorkspaceNavigation from './WorkspaceNavigation';
 import WorkspaceResizeHandle from './WorkspaceResizeHandle';
 import { useAuth } from '../context/AuthContext';
 import { AuthenticatedAppContext } from '../context/AuthenticatedAppContext';
+import { StudyProvider } from '../context/StudyContext';
 import useCall from '../hooks/useCall';
 import useSyncPlay from '../hooks/useSyncPlay';
 import { api, socketUrl } from '../services/api';
@@ -38,6 +39,7 @@ export default function AuthenticatedApp() {
   const navigateRef = useRef(navigate);
   const activeConversationId = location.pathname.match(/^\/chat\/([^/]+)\/?$/)?.[1] ?? null;
   const isSettingsRoute = location.pathname === '/settings' || location.pathname.startsWith('/settings/');
+  const isGroupsRoute = location.pathname === '/groups' || location.pathname.startsWith('/groups/');
   const isHomeRoute = location.pathname === '/';
   const hasActiveMainPage = !activeConversationId && !isHomeRoute;
   const [conversations, setConversations] = useState([]);
@@ -621,50 +623,52 @@ export default function AuthenticatedApp() {
 
   return (
     <AuthenticatedAppContext.Provider value={contextValue}>
-      <div
-        className={`authenticated-layout ${activeConversationId ? 'has-active-chat' : ''} ${isSettingsRoute ? 'has-active-settings' : ''} ${isHomeRoute ? 'has-active-home' : ''} ${hasActiveMainPage ? 'has-active-page' : ''} ${sidebarDragging ? 'is-resizing-sidebar' : ''}`}
-        style={{ '--conversation-sidebar-width': `${conversationSidebarWidth}px` }}
-      >
-        <WorkspaceNavigation />
-        <ConversationSidebar />
-        <WorkspaceResizeHandle
-          width={conversationSidebarWidth}
-          minWidth={sidebarWidthBounds.min}
-          maxWidth={sidebarWidthBounds.max}
-          onResize={(width) => setConversationSidebarWidth(
-            clampConversationSidebarWidth(width, sidebarViewportWidth)
-          )}
-          onDraggingChange={setSidebarDragging}
+      <StudyProvider>
+        <div
+          className={`authenticated-layout ${activeConversationId ? 'has-active-chat' : ''} ${isSettingsRoute ? 'has-active-settings' : ''} ${isGroupsRoute ? 'has-full-workspace' : ''} ${isHomeRoute ? 'has-active-home' : ''} ${hasActiveMainPage ? 'has-active-page' : ''} ${sidebarDragging ? 'is-resizing-sidebar' : ''}`}
+          style={{ '--conversation-sidebar-width': `${conversationSidebarWidth}px` }}
+        >
+          <WorkspaceNavigation />
+          {!isGroupsRoute && <ConversationSidebar />}
+          {!isGroupsRoute && <WorkspaceResizeHandle
+            width={conversationSidebarWidth}
+            minWidth={sidebarWidthBounds.min}
+            maxWidth={sidebarWidthBounds.max}
+            onResize={(width) => setConversationSidebarWidth(
+              clampConversationSidebarWidth(width, sidebarViewportWidth)
+            )}
+            onDraggingChange={setSidebarDragging}
+          />}
+          <main className="workspace-main" id="main-workspace">
+            <Outlet context={contextValue} />
+          </main>
+        </div>
+        <InstallPrompt />
+        <NotificationOnboarding userId={String(user._id)} />
+        <SyncPlayInvitationDialog
+          invitation={callControls.call ? null : incomingSyncPlayInvitation}
+          inviterName={invitationConversation?.otherUser?.displayName ?? 'Your contact'}
+          busy={syncPlayInviteBusy}
+          onAccept={handleAcceptSyncPlayInvitation}
+          onDecline={handleDeclineSyncPlayInvitation}
         />
-        <main className="workspace-main" id="main-workspace">
-          <Outlet context={contextValue} />
-        </main>
-      </div>
-      <InstallPrompt />
-      <NotificationOnboarding userId={String(user._id)} />
-      <SyncPlayInvitationDialog
-        invitation={callControls.call ? null : incomingSyncPlayInvitation}
-        inviterName={invitationConversation?.otherUser?.displayName ?? 'Your contact'}
-        busy={syncPlayInviteBusy}
-        onAccept={handleAcceptSyncPlayInvitation}
-        onDecline={handleDeclineSyncPlayInvitation}
-      />
-      {callControls.call && <CallOverlay
-        call={callControls.call}
-        localStream={callControls.localStream}
-        remoteStream={callControls.remoteStream}
-        muted={callControls.muted}
-        cameraEnabled={callControls.cameraEnabled}
-        cameras={callControls.cameras}
-        durationSeconds={callControls.durationSeconds}
-        onAccept={callControls.acceptCall}
-        onDecline={callControls.declineCall}
-        onEnd={callControls.closeCall}
-        onDismiss={callControls.dismissCall}
-        onToggleMicrophone={callControls.toggleMicrophone}
-        onToggleCamera={callControls.toggleCamera}
-        onSwitchCamera={callControls.switchCamera}
-      />}
+        {callControls.call && <CallOverlay
+          call={callControls.call}
+          localStream={callControls.localStream}
+          remoteStream={callControls.remoteStream}
+          muted={callControls.muted}
+          cameraEnabled={callControls.cameraEnabled}
+          cameras={callControls.cameras}
+          durationSeconds={callControls.durationSeconds}
+          onAccept={callControls.acceptCall}
+          onDecline={callControls.declineCall}
+          onEnd={callControls.closeCall}
+          onDismiss={callControls.dismissCall}
+          onToggleMicrophone={callControls.toggleMicrophone}
+          onToggleCamera={callControls.toggleCamera}
+          onSwitchCamera={callControls.switchCamera}
+        />}
+      </StudyProvider>
     </AuthenticatedAppContext.Provider>
   );
 }

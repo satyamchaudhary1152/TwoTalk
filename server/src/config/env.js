@@ -24,6 +24,11 @@ const schema = z.object({
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
   MAX_IMAGE_SIZE_MB: z.coerce.number().positive().default(5),
+  GROUP_MAX_MEMBERS: z.coerce.number().int().min(2).max(1000).default(10),
+  GROUP_MAX_PENDING_INVITATIONS: z.coerce.number().int().min(1).max(1000).default(100),
+  GROUP_INVITE_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  STUDY_SESSION_HEARTBEAT_SECONDS: z.coerce.number().int().min(15).max(120).default(30),
+  STUDY_SESSION_STALE_SECONDS: z.coerce.number().int().min(30).max(600).default(90),
   STUN_URLS: z.string().default('stun:stun.l.google.com:19302'),
   TURN_URLS: z.string().optional().default(''),
   TURN_SHARED_SECRET: z.string().optional(),
@@ -50,6 +55,9 @@ const accountIdentifiers = [
 ];
 if (new Set(accountIdentifiers).size !== accountIdentifiers.length) {
   throw new Error('Each authorized account must use a distinct username and email.');
+}
+if (config.STUDY_SESSION_STALE_SECONDS <= config.STUDY_SESSION_HEARTBEAT_SECONDS) {
+  throw new Error('STUDY_SESSION_STALE_SECONDS must be greater than STUDY_SESSION_HEARTBEAT_SECONDS.');
 }
 
 const stunUrls = config.STUN_URLS.split(',').map((url) => url.trim()).filter(Boolean);

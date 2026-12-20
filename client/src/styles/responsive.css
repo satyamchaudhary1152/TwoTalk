@@ -7,6 +7,10 @@
       minmax(320px, 1fr);
   }
 
+  .authenticated-layout.has-full-workspace {
+    display: flex;
+  }
+
   .conversation-sidebar {
     width: auto;
   }
