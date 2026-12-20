@@ -146,6 +146,10 @@
     border-radius: 18px;
   }
 
+  .workspace-nav-profile {
+    margin-top: 0;
+  }
+
   .workspace-nav-icon {
     width: 42px;
     height: 34px;
@@ -169,7 +173,11 @@
   }
 
   .conversation-list-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
     min-height: calc(68px + env(safe-area-inset-top));
+    gap: 8px;
     padding: env(safe-area-inset-top) var(--space-3) 0;
   }
 

@@ -27,7 +27,7 @@ export default function ContactsPage() {
         <header className="directory-header">
           <span className="eyebrow">PEOPLE, NOT PROFILES</span>
           <h1 id="contacts-title">Contacts</h1>
-          <p>Find someone by username or phone number and start a private conversation.</p>
+          <p>Find someone by username, display name, or phone number and start a private conversation.</p>
         </header>
 
         <section className="directory-panel contacts-discovery">
@@ -35,7 +35,7 @@ export default function ContactsPage() {
           <div>
             <span className="settings-kicker">FIND PEOPLE</span>
             <h2>Make a new connection</h2>
-            <p>Search uses TwoTalk’s existing username and phone discovery.</p>
+            <p>Phone discovery follows each person’s privacy settings. Phone numbers are never shown in search results.</p>
           </div>
           <button type="button" className="settings-primary-button" onClick={() => setDiscoveryOpen(true)}>
             <Search size={17} />Search people

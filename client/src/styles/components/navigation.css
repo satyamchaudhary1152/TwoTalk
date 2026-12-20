@@ -44,6 +44,14 @@
   outline-offset: 2px;
 }
 
+.workspace-nav-profile {
+  margin-top: auto;
+}
+
+.workspace-nav-profile .avatar {
+  flex: 0 0 auto;
+}
+
 .workspace-nav-icon {
   width: 42px;
   height: 38px;

@@ -239,6 +239,49 @@ test('preferences API rejects unknown fields, invalid values, empty updates, and
   assert.equal(state.writeCount, 0);
 });
 
+test('user search matches display-name prefixes without exposing phone numbers', async (t) => {
+  const originals = {
+    userFindById: User.findById,
+    userFind: User.find,
+    preferenceFind: UserPreferences.find
+  };
+  const target = {
+    _id: targetId,
+    username: 'morgan-wells',
+    displayName: 'Morgan Wells',
+    phoneNumber: '+14155552671',
+    profilePicture: '',
+    isOnline: false,
+    lastSeen: null
+  };
+  let searchFilter;
+  User.findById = async (id) => String(id) === userId ? { _id: userId } : null;
+  User.find = (filter) => {
+    searchFilter = filter;
+    return {
+      select() { return this; },
+      sort() { return this; },
+      limit() { return Promise.resolve([target]); }
+    };
+  };
+  UserPreferences.find = () => queryFor([]);
+  t.after(() => {
+    User.findById = originals.userFindById;
+    User.find = originals.userFind;
+    UserPreferences.find = originals.preferenceFind;
+  });
+
+  const { request } = await startServer(t);
+  const response = await request('/users/search?q=mor');
+  const { users } = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(searchFilter.$or[1], { displayName: { $regex: '^mor', $options: 'i' } });
+  assert.equal(users.length, 1);
+  assert.equal(users[0].displayName, 'Morgan Wells');
+  assert.equal('phoneNumber' in users[0], false);
+});
+
 test('phone search honors discovery preferences without serializing phone numbers', async (t) => {
   const originals = {
     userFindById: User.findById,

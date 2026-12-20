@@ -29,7 +29,10 @@ router.get('/search', async (req, res, next) => {
   try {
     const { q } = searchSchema.parse(req.query);
     const normalizedUsername = q.toLowerCase();
-    const clauses = [{ username: { $regex: `^${escapeRegex(normalizedUsername)}` } }];
+    const clauses = [
+      { username: { $regex: `^${escapeRegex(normalizedUsername)}` } },
+      { displayName: { $regex: `^${escapeRegex(q)}`, $options: 'i' } }
+    ];
     let phoneNumber = null;
     try {
       phoneNumber = normalizePhoneNumber(q);

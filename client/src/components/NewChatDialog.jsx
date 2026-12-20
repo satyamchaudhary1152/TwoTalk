@@ -89,7 +89,7 @@ export default function NewChatDialog({ onClose, onSelect }) {
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search username or phone number"
+            placeholder="Search username, display name, or phone"
             autoComplete="off"
             maxLength={64}
           />
@@ -98,7 +98,7 @@ export default function NewChatDialog({ onClose, onSelect }) {
           {loading && <div className="new-chat-state"><span className="spinner small" />Searching…</div>}
           {error && <div className="new-chat-state new-chat-error" role="alert">{error}</div>}
           {!loading && !error && !query.trim() && (
-            <div className="new-chat-state">Search by username or a complete phone number.</div>
+            <div className="new-chat-state">Search by username, display name, or phone number with country code.</div>
           )}
           {!loading && !error && query.trim() && users.length === 0 && (
             <div className="new-chat-state">No users found.</div>

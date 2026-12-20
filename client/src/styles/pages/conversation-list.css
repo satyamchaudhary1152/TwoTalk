@@ -8,15 +8,6 @@
   -webkit-backdrop-filter: blur(var(--blur-glass));
 }
 
-.conversation-list-profile strong {
-  font-size: var(--type-small);
-}
-
-.conversation-list-profile > div > span {
-  color: var(--muted);
-  font-size: var(--type-caption);
-}
-
 .conversation-list-content {
   padding: var(--space-6) var(--space-5);
 }
@@ -157,21 +148,27 @@
 }
 
 .conversation-list-header {
-  min-height: 100px;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: var(--space-1);
-  padding-inline: max(clamp(16px, 4vw, 38px), calc((100% - 1440px) / 2 + 38px));
+  min-height: 80px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-inline: clamp(12px, 3vw, 24px);
   background: var(--surface-glass);
 }
 
 .conversation-list-header .header-brand {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
   font-size: 19px;
+  white-space: nowrap;
 }
 
 .conversation-list-profile {
-  gap: var(--space-2);
+  flex: 0 0 auto;
+  gap: 4px;
 }
 
 .conversation-profile-button {
@@ -188,20 +185,6 @@
 .conversation-profile-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
-}
-
-.conversation-profile-copy {
-  min-width: 0;
-  flex: 1 1 auto;
-  margin-right: 0;
-}
-
-.conversation-profile-copy strong {
-  width: 100%;
-}
-
-.conversation-profile-copy > span {
-  color: var(--muted);
 }
 
 .conversation-list-profile .icon-button {
@@ -227,6 +210,44 @@
   margin: 0 0 var(--space-5);
 }
 
+.chats-home-empty {
+  width: 100%;
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  color: var(--text);
+}
+
+.chats-home-prompt {
+  max-width: 34ch;
+  text-align: center;
+}
+
+.chats-home-icon {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto var(--space-4);
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+}
+
+.chats-home-prompt h1 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-title);
+  font-weight: 650;
+}
+
+.chats-home-prompt p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
 .conversation-list-title-copy .eyebrow {
   display: block;
   color: var(--accent);
@@ -250,7 +271,6 @@
   min-width: 0;
 }
 
-.conversation-list-action-buttons .new-group-button,
 .conversation-list-action-buttons .new-chat-button,
 .conversation-list-action-buttons .delete-all-button {
   width: 100%;
@@ -267,19 +287,6 @@
   white-space: nowrap;
 }
 
-.new-group-button {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-  transition: background-color .16s ease, border-color .16s ease, transform .16s ease;
-}
-
-.new-group-button:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
 .conversation-list-action-buttons .new-chat-button {
   border-color: var(--accent);
   background: var(--accent);
@@ -288,7 +295,6 @@
 }
 
 .conversation-list-action-buttons .delete-all-button {
-  grid-column: 1 / -1;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--muted);
@@ -313,7 +319,7 @@
 
 .conversation-filter-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
   margin-bottom: var(--space-5);
 }
@@ -353,54 +359,8 @@
   font-size: 10px;
 }
 
-.conversation-featured-card {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-6);
-  padding: 17px 19px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-card);
-  background:
-    radial-gradient(ellipse at 100% 0, var(--accent-soft), transparent 58%),
-    var(--surface);
-  box-shadow: var(--shadow-card);
-}
-
-.conversation-featured-icon,
-.conversation-groups-icon {
-  width: 42px;
-  height: 42px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border-radius: 14px;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.conversation-featured-eyebrow {
-  color: var(--accent);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .12em;
-}
-
-.conversation-featured-card h2 {
-  margin: 4px 0 2px;
-  color: var(--text);
-  font-size: var(--type-body);
-  font-weight: 650;
-}
-
-.conversation-featured-card p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-}
-
 .conversation-home-section {
-  margin-top: var(--space-6);
+  margin-top: var(--space-4);
 }
 
 .conversation-home-section-heading {
@@ -422,33 +382,6 @@
 .conversation-home-section-heading > span {
   color: var(--muted);
   font-size: var(--type-caption);
-}
-
-.conversation-groups-empty {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 14px;
-  border: 1px dashed var(--line);
-  border-radius: var(--radius-card);
-  background: var(--surface-glass);
-}
-
-.conversation-groups-empty strong {
-  color: var(--text);
-  font-size: var(--type-small);
-  font-weight: 600;
-}
-
-.conversation-groups-empty p {
-  margin: 3px 0 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  line-height: 1.45;
-}
-
-.conversation-groups-empty-large {
-  padding: 20px;
 }
 
 .conversation-card-groups {

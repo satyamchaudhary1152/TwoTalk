@@ -13,6 +13,7 @@ import ChatPage from './pages/ChatPage';
 import SettingsPage from './pages/SettingsPage';
 import CallsPage from './pages/CallsPage';
 import ContactsPage from './pages/ContactsPage';
+import GroupsPage from './pages/GroupsPage';
 import { getSavedTheme, THEMES } from './utils/themes';
 import './styles/index.css';
 
@@ -37,6 +38,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             <Route path="chat/:conversationId" element={<ChatPage />} />
             <Route path="calls" element={<CallsPage />} />
             <Route path="contacts" element={<ContactsPage />} />
+            <Route path="groups" element={<GroupsPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="settings/:category" element={<SettingsPage />} />
           </Route>

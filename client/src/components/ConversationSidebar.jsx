@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, MessageCircleHeart, MoreHorizontal, Pin, Plus, RefreshCw, Search, Sparkles, Trash2, UsersRound } from 'lucide-react';
+import { Bell, MessageCircleHeart, MoreHorizontal, Pin, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -53,12 +53,6 @@ function partnerPresence(partner) {
   if (Number.isNaN(date.getTime())) return 'Offline';
   return `Last seen ${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
 }
-
-const FEATURED_CONTENT = {
-  eyebrow: 'A LITTLE REMINDER',
-  title: 'Good conversations start with hello.',
-  description: 'Your people are just a message away.'
-};
 
 export default function ConversationSidebar() {
   const { user } = useAuth();
@@ -337,10 +331,6 @@ export default function ConversationSidebar() {
             <button type="button" className="conversation-profile-button" aria-label="Open profile settings" onClick={() => navigate('/settings/account')}>
               <Avatar user={user} size="md" />
             </button>
-            <div className="conversation-profile-copy">
-              <strong>{user.displayName}</strong>
-              <span>Your space</span>
-            </div>
             <button type="button" className="icon-button conversation-notifications-button" aria-label="Open notification settings" onClick={() => navigate('/settings/notifications')}>
               <Bell size={19} />
             </button>
@@ -353,13 +343,10 @@ export default function ConversationSidebar() {
         <section className="conversation-list-content" aria-labelledby="conversation-list-title">
           <div className="conversation-list-title-row">
             <div className="conversation-list-title-copy">
-              <span className="eyebrow">YOUR SPACE</span>
-              <h1 id="conversation-list-title">Conversations</h1>
+              <span className="eyebrow">PRIVATE MESSAGES</span>
+              <h1 id="conversation-list-title">Chats</h1>
             </div>
             <div className="conversation-list-action-buttons">
-              <button type="button" className="new-group-button" onClick={() => toast('Group creation is coming soon.')}>
-                <UsersRound size={17} /><span>New Group</span>
-              </button>
               <button type="button" className="new-chat-button" onClick={() => setNewChatOpen(true)}>
                 <Plus size={16} /><span>New chat</span>
               </button>
@@ -391,8 +378,7 @@ export default function ConversationSidebar() {
             {[
               ['all', 'All'],
               ['unread', 'Unread'],
-              ['personal', 'Personal'],
-              ['groups', 'Groups']
+              ['personal', 'Personal']
             ].map(([value, label]) => (
               <button
                 type="button"
@@ -409,15 +395,6 @@ export default function ConversationSidebar() {
             ))}
           </div>
 
-          <article className="conversation-featured-card">
-            <span className="conversation-featured-icon"><Sparkles size={19} /></span>
-            <div>
-              <span className="conversation-featured-eyebrow">{FEATURED_CONTENT.eyebrow}</span>
-              <h2>{FEATURED_CONTENT.title}</h2>
-              <p>{FEATURED_CONTENT.description}</p>
-            </div>
-          </article>
-
           {conversationLoading && !conversations.length ? (
             <div className="conversation-list-state" role="status">
               <span className="spinner" />Loading your conversations…
@@ -430,75 +407,43 @@ export default function ConversationSidebar() {
               </button>
             </div>
           ) : (
-            <>
-              {filter !== 'groups' && (
-                <section className="conversation-home-section" aria-labelledby="your-groups-title">
-                  <div className="conversation-home-section-heading">
-                    <h2 id="your-groups-title">Your Groups</h2>
-                  </div>
-                  <div className="conversation-groups-empty">
-                    <span className="conversation-groups-icon"><UsersRound size={19} /></span>
-                    <div>
-                      <strong>Your group chats will live here</strong>
-                      <p>Group conversations are coming soon.</p>
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {filter !== 'groups' && <section className="conversation-home-section" aria-labelledby="recent-chats-title">
-                <div className="conversation-home-section-heading">
-                  <h2 id="recent-chats-title">Your Recent Chats</h2>
-                  <span>{filteredConversations.length}</span>
+            <section className="conversation-home-section" aria-labelledby="recent-chats-title">
+              <div className="conversation-home-section-heading">
+                <h2 id="recent-chats-title">Recent chats</h2>
+                <span>{filteredConversations.length}</span>
+              </div>
+              {filteredConversations.length ? (
+                <div className="conversation-card-groups">
+                  {pinnedConversations.length > 0 && (
+                    <section className="conversation-card-group" aria-labelledby="pinned-conversations-title">
+                      <h3 id="pinned-conversations-title"><Pin size={14} />Pinned on this device</h3>
+                      <div className="conversation-card-list">{pinnedConversations.map(renderConversationCard)}</div>
+                    </section>
+                  )}
+                  {otherConversations.length > 0 && (
+                    <section className="conversation-card-group" aria-labelledby="all-conversations-title">
+                      <h3 id="all-conversations-title">{pinnedConversations.length ? 'All conversations' : 'Personal conversations'}</h3>
+                      <div className="conversation-card-list">{otherConversations.map(renderConversationCard)}</div>
+                    </section>
+                  )}
                 </div>
-                {filteredConversations.length ? (
-                  <div className="conversation-card-groups">
-                    {pinnedConversations.length > 0 && (
-                      <section className="conversation-card-group" aria-labelledby="pinned-conversations-title">
-                        <h3 id="pinned-conversations-title"><Pin size={14} />Pinned on this device</h3>
-                        <div className="conversation-card-list">{pinnedConversations.map(renderConversationCard)}</div>
-                      </section>
-                    )}
-                    {otherConversations.length > 0 && (
-                      <section className="conversation-card-group" aria-labelledby="all-conversations-title">
-                        <h3 id="all-conversations-title">{pinnedConversations.length ? 'All conversations' : 'Personal conversations'}</h3>
-                        <div className="conversation-card-list">{otherConversations.map(renderConversationCard)}</div>
-                      </section>
-                    )}
-                  </div>
-                ) : (
-                  <div className="conversation-list-state">
-                    {search.trim()
-                      ? 'No conversations match your search.'
-                      : filter === 'unread'
-                        ? 'You are all caught up.'
-                        : conversations.length
-                          ? 'Your cleared conversations will return when a new message arrives.'
-                          : 'No personal chats yet. Find someone to say hello.'}
-                    {!conversations.length && !search.trim() && (
-                      <button type="button" className="button conversation-retry" onClick={() => setNewChatOpen(true)}>
-                        <Plus size={15} />Start a conversation
-                      </button>
-                    )}
-                  </div>
-                )}
-              </section>}
-
-              {filter === 'groups' && (
-                <section className="conversation-home-section" aria-labelledby="your-groups-title">
-                  <div className="conversation-home-section-heading">
-                    <h2 id="your-groups-title">Your Groups</h2>
-                  </div>
-                  <div className="conversation-groups-empty conversation-groups-empty-large">
-                    <span className="conversation-groups-icon"><UsersRound size={22} /></span>
-                    <div>
-                      <strong>No group conversations yet</strong>
-                      <p>Group chats are coming soon. Your personal conversations remain available in Personal.</p>
-                    </div>
-                  </div>
-                </section>
+              ) : (
+                <div className="conversation-list-state">
+                  {search.trim()
+                    ? 'No conversations match your search.'
+                    : filter === 'unread'
+                      ? 'You are all caught up.'
+                      : conversations.length
+                        ? 'Your cleared conversations will return when a new message arrives.'
+                        : 'No personal chats yet. Find someone to say hello.'}
+                  {!conversations.length && !search.trim() && (
+                    <button type="button" className="button conversation-retry" onClick={() => setNewChatOpen(true)}>
+                      <Plus size={15} />Start a conversation
+                    </button>
+                  )}
+                </div>
               )}
-            </>
+            </section>
           )}
 
           <div className="conversation-list-note">
