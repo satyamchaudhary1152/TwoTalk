@@ -51,38 +51,6 @@
   white-space: nowrap;
 }
 
-.conversation-list-action-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.conversation-list-action-buttons .new-chat-button,
-.conversation-list-action-buttons .delete-all-button {
-  width: 100%;
-  min-width: 0;
-  min-height: 48px;
-  justify-content: center;
-  gap: 7px;
-  padding-inline: 8px;
-  font-size: var(--type-caption);
-  white-space: nowrap;
-}
-
-.conversation-list-action-buttons .delete-all-button {
-  overflow: visible;
-}
-
-.conversation-list-action-buttons .delete-all-button svg {
-  flex: 0 0 auto;
-}
-
-.conversation-list-action-buttons .delete-all-button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .conversation-card-groups {
   gap: var(--space-6);
 }
@@ -199,15 +167,13 @@
 .conversation-list-content {
   width: min(100%, 1440px);
   margin-inline: auto;
-  padding: clamp(20px, 4vw, 40px) clamp(16px, 4vw, 38px) 36px;
+  padding: 14px clamp(16px, 4vw, 38px) 112px;
 }
 
 .conversation-list-title-row {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-3);
-  margin: 0 0 var(--space-5);
+  align-items: center;
+  margin: 0 0 var(--space-4);
 }
 
 .chats-home-empty {
@@ -262,48 +228,6 @@
   letter-spacing: -.045em;
 }
 
-.conversation-list-action-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  min-width: 0;
-}
-
-.conversation-list-action-buttons .new-chat-button,
-.conversation-list-action-buttons .delete-all-button {
-  width: 100%;
-  min-width: 0;
-  min-height: 46px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding-inline: 8px;
-  border-radius: 14px;
-  font-size: var(--type-caption);
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.conversation-list-action-buttons .new-chat-button {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: none;
-}
-
-.conversation-list-action-buttons .delete-all-button {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--muted);
-}
-
-.conversation-list-action-buttons .delete-all-button span {
-  display: inline;
-}
-
 .conversation-search {
   min-height: 50px;
   margin: 0 0 var(--space-4);
@@ -311,6 +235,40 @@
   border-radius: 16px;
   background: var(--surface);
   box-shadow: none;
+}
+
+.conversation-fab {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 6;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 18px;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 32%, transparent);
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+
+.conversation-fab:hover {
+  background: var(--accent-bright);
+  box-shadow: 0 15px 34px color-mix(in srgb, var(--accent) 38%, transparent);
+  transform: translateY(-2px);
+}
+
+.conversation-fab:active {
+  transform: translateY(0) scale(.97);
+}
+
+.conversation-fab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .conversation-search input {
@@ -407,21 +365,152 @@
 }
 
 .conversation-card {
-  min-height: 80px;
+  position: relative;
+  min-height: 82px;
+  overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--surface);
-  box-shadow: 0 5px 18px rgba(44, 75, 110, .05);
+  box-shadow: var(--shadow-card);
+  transition:
+    background-color .2s ease,
+    border-color .2s ease,
+    box-shadow .2s ease,
+    transform .2s ease;
 }
 
 .conversation-card-link {
-  min-height: 78px;
+  min-height: 80px;
+  gap: var(--space-3);
+  padding: 13px 12px 13px 14px;
 }
 
 .conversation-card:hover,
 .conversation-card:focus-within {
-  border-color: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: var(--surface-soft);
+  box-shadow: var(--shadow-popover);
+  transform: translateY(-1px);
+}
+
+.conversation-card-active,
+.conversation-card-active:hover,
+.conversation-card-active:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+  background: color-mix(in srgb, var(--accent-soft) 72%, var(--surface));
+  box-shadow: inset 3px 0 var(--accent), var(--shadow-card);
+}
+
+.conversation-card-pinned:not(.conversation-card-active) {
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent-soft) 38%, transparent), transparent 32%),
+    var(--surface);
+}
+
+.conversation-card-unread .conversation-card-name-row > strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.conversation-card-unread .conversation-card-copy p {
+  color: var(--text);
+  font-weight: 550;
+}
+
+.conversation-card-online .presence-dot {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px color-mix(in srgb, var(--success) 18%, transparent);
+}
+
+.conversation-card-photo {
+  width: 62px;
+  flex: 0 0 62px;
+  margin-left: 2px;
+}
+
+.conversation-card-avatar .avatar-xl {
+  width: 50px;
+  height: 50px;
+  border: 1px solid var(--line);
   box-shadow: var(--shadow-card);
+}
+
+.conversation-card-name-row {
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.conversation-card-name-row > strong {
+  line-height: 1.25;
+}
+
+.conversation-presence {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-card-copy p {
+  margin-top: 6px;
+  line-height: 1.45;
+}
+
+.conversation-card-meta {
+  min-width: 58px;
+  justify-content: center;
+  gap: 7px;
+}
+
+.conversation-card-meta time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.conversation-unread-badge {
+  min-width: 24px;
+  height: 24px;
+  padding-inline: 7px;
+  border-radius: 12px;
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 24%, transparent);
+  animation: unread-badge-in .22s ease-out both;
+}
+
+.conversation-pin-indicator {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-raised);
+}
+
+@keyframes unread-badge-in {
+  from {
+    opacity: 0;
+    transform: scale(.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-card,
+  .conversation-unread-badge,
+  .conversation-fab {
+    animation: none;
+    transition: none;
+  }
+
+  .conversation-card:hover,
+  .conversation-card:focus-within {
+    transform: none;
+  }
+
+  .conversation-fab:hover,
+  .conversation-fab:active {
+    transform: none;
+  }
 }
 
 @container (max-width: 400px) {
