@@ -35,7 +35,7 @@ export default function WorkspaceNavigation() {
         title="Profile"
       >
         <span className="workspace-nav-icon"><Avatar user={user} size="md" /></span>
-        <span className="workspace-nav-label">Profile</span>
+        <span className="workspace-nav-label">You</span>
       </Link>
     </nav>
   );

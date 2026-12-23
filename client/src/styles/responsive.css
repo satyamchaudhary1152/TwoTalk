@@ -189,24 +189,54 @@
   }
 
   .conversation-list-content {
-    padding: 14px var(--space-3) calc(96px + env(safe-area-inset-bottom));
+    padding: 14px var(--space-3) calc(164px + env(safe-area-inset-bottom));
   }
 
   .conversation-list-title-row {
     flex-direction: column;
     align-items: stretch;
-    gap: var(--space-3);
-    margin-bottom: var(--space-4);
+    gap: 0;
+    margin-bottom: 12px;
+  }
+
+  .conversation-search {
+    margin-bottom: 12px;
+  }
+
+  .conversation-filter-list {
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .conversation-filter {
+    min-height: 40px;
+    padding-inline: 6px;
+  }
+
+  .conversation-home-section {
+    margin-top: 12px;
+  }
+
+  .conversation-home-section-heading {
+    margin-bottom: 10px;
+  }
+
+  .conversation-card-groups {
+    gap: 12px;
+  }
+
+  .conversation-card-group h3 {
+    margin-bottom: 6px;
   }
 
   .conversation-card,
   .conversation-card-link {
-    min-height: 76px;
+    min-height: 72px;
   }
 
   .conversation-card-link {
     gap: 9px;
-    padding: 12px 8px 12px 10px;
+    padding: 10px 8px 10px 10px;
   }
 
   .conversation-card-photo {
@@ -220,12 +250,31 @@
     height: 48px;
   }
 
+  .conversation-card-name-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .conversation-card-name-row > strong {
+    max-width: 100%;
+    font-size: 14px;
+  }
+
+  .conversation-card-copy p {
+    max-width: 100%;
+    margin-top: 4px;
+    font-size: 12px;
+  }
+
   .conversation-card-meta {
     min-width: 48px;
+    gap: 5px;
   }
 
   .conversation-presence {
-    max-width: 72px;
+    max-width: 100%;
+    font-size: 10px;
   }
 
   .conversation-fab {
