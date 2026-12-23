@@ -69,23 +69,20 @@
   }
 
   .login-story {
-    display: none;
+    display: flex;
   }
 
   .login-form-panel {
     min-height: 100svh;
-    padding: max(28px, env(safe-area-inset-top)) max(24px, 7vw) max(32px, env(safe-area-inset-bottom));
+    padding: 30px max(20px, 7vw) max(32px, env(safe-area-inset-bottom));
   }
 
   .mobile-brand {
-    display: flex;
-    margin-bottom: auto;
-    padding-bottom: var(--space-8);
+    display: none;
   }
 
   .login-copyright {
-    position: absolute;
-    bottom: max(12px, env(safe-area-inset-bottom));
+    display: none;
   }
 
   .register-form-panel {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Eye, EyeOff, LockKeyhole, MessageCircleHeart, Phone, UserRound } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Globe2, LockKeyhole, MessageCircleHeart, Phone, UserRound } from 'lucide-react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { normalizePhoneNumber, validateRegistration } from '../utils/registrationValidation';
@@ -60,16 +60,28 @@ export default function RegisterPage() {
       <div className="login-orbit orbit-one" />
       <div className="login-orbit orbit-two" />
       <section className="register-card">
-        <div className="register-brand">
-          <span className="brand-mark"><MessageCircleHeart size={21} /></span>
-          <span>TwoTalk</span>
+        <div className="register-story">
+          <div className="register-brand">
+            <span className="brand-mark"><MessageCircleHeart size={21} /></span>
+            <span>TwoTalk</span>
+          </div>
+          <div className="form-heading register-heading">
+            <span className="eyebrow">JOIN TWOTALK</span>
+            <h1>Create your account</h1>
+            <p>Make a little more room for the people who matter.</p>
+          </div>
+          <div className="story-graphic register-graphic" aria-hidden="true">
+            <Globe2 size={118} strokeWidth={1} />
+            <span /><span /><span />
+          </div>
+          <span className="register-story-footer">PRIVATE. PERSONAL. YOURS.</span>
         </div>
-        <div className="form-heading register-heading">
-          <span className="eyebrow">JOIN TWOTALK</span>
-          <h1>Create your account</h1>
-          <p>Make a little more room for the people who matter.</p>
-        </div>
-        <form onSubmit={handleSubmit} className="login-form register-form" noValidate>
+        <div className="register-panel">
+          <nav className="auth-tabs" aria-label="Authentication options">
+            <Link to="/login">Login</Link>
+            <Link className="active" to="/register" aria-current="page">Sign Up</Link>
+          </nav>
+          <form onSubmit={handleSubmit} className="login-form register-form" noValidate>
           <label htmlFor="phoneNumber">Phone number</label>
           <div className="register-input-wrap">
             <Phone size={18} aria-hidden="true" />
@@ -161,8 +173,9 @@ export default function RegisterPage() {
           <button className="button login-button" disabled={submitting}>
             {submitting ? 'Creating your account…' : <>Create account <ArrowRight size={17} /></>}
           </button>
-        </form>
-        <div className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></div>
+          </form>
+          <div className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></div>
+        </div>
       </section>
       <p className="login-copyright">A little more personal. <span>© TwoTalk</span></p>
     </main>

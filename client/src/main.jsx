@@ -7,8 +7,7 @@ import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import AuthenticatedApp from './components/AuthenticatedApp';
 import ConversationListPage from './pages/ConversationListPage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
+import AuthPage from './pages/AuthPage';
 import ChatPage from './pages/ChatPage';
 import SettingsPage from './pages/SettingsPage';
 import CallsPage from './pages/CallsPage';
@@ -33,8 +32,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/login" element={<AuthPage />} />
+          <Route path="/register" element={<AuthPage />} />
           <Route path="/" element={<ProtectedRoute><AuthenticatedApp /></ProtectedRoute>}>
             <Route index element={<ConversationListPage />} />
             <Route path="chat/:conversationId" element={<ChatPage />} />
