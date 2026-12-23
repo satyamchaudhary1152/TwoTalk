@@ -168,8 +168,11 @@ export default function ChatPage() {
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [reactionTarget, setReactionTarget] = useState(null);
   const [actionMenu, setActionMenu] = useState(null);
+  const [headerMenu, setHeaderMenu] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
+  const [conversationConfirmation, setConversationConfirmation] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [conversationDeleting, setConversationDeleting] = useState(false);
   const [contactInfoOpen, setContactInfoOpen] = useState(false);
   const [partnerBlocked, setPartnerBlocked] = useState(false);
   const [blockConfirmation, setBlockConfirmation] = useState(null);
@@ -857,6 +860,7 @@ export default function ChatPage() {
   }, []);
 
   const closeActionMenu = useCallback(() => setActionMenu(null), []);
+  const closeHeaderMenu = useCallback(() => setHeaderMenu(null), []);
 
   function openMessageMenu(message, x, y) {
     if (!message._id || message.pending) return;
@@ -1023,6 +1027,11 @@ export default function ChatPage() {
     { label: 'Delete for me', danger: true, onSelect: () => setConfirmation({ messageId: actionMenu?.messageId, scope: 'me' }) },
     { label: 'Delete for both', danger: true, onSelect: () => setConfirmation({ messageId: actionMenu?.messageId, scope: 'both' }) }
   ];
+  const headerMenuItems = [
+    { label: 'Contact details', onSelect: () => setContactInfoOpen(true) },
+    { label: 'Delete for me', danger: true, onSelect: () => setConversationConfirmation({ scope: 'me' }) },
+    { label: 'Delete for both', danger: true, onSelect: () => setConversationConfirmation({ scope: 'both' }) }
+  ];
   const messageConfirmation = confirmation?.messageId
     ? confirmation.scope === 'both'
       ? {
@@ -1036,6 +1045,35 @@ export default function ChatPage() {
         confirmLabel: 'Delete for me'
       }
     : null;
+  const conversationConfirmationCopy = conversationConfirmation
+    ? {
+      title: conversationConfirmation.scope === 'both'
+        ? 'Delete this conversation for both?'
+        : 'Delete this conversation for you?',
+      message: conversationConfirmation.scope === 'both'
+        ? 'This will delete the conversation history for both participants. This action cannot be undone.'
+        : 'This will delete the conversation from your account. The other person will still have their messages.',
+      confirmLabel: conversationConfirmation.scope === 'both' ? 'Delete for both' : 'Delete for me'
+    }
+    : null;
+
+  async function deleteCurrentConversation() {
+    if (!conversationConfirmation || conversationDeleting) return;
+    setConversationDeleting(true);
+    try {
+      await api.delete(`/conversations/${conversationId}`, { scope: conversationConfirmation.scope });
+      setConversationConfirmation(null);
+      toast.success(conversationConfirmation.scope === 'both'
+        ? 'Conversation deleted for both of you'
+        : 'Conversation deleted for you');
+      navigate('/', { replace: true });
+      refreshConversation().catch((error) => toast.error(`Deleted, but the conversation list could not refresh: ${error.message}`));
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setConversationDeleting(false);
+    }
+  }
 
   if ((conversationLoading && !conversation) || (!conversation && !conversationError) || (conversationIsValid && loading)) {
     return <main className="app-loading"><span className="spinner" />Finding your conversation…</main>;
@@ -1123,11 +1161,15 @@ export default function ChatPage() {
             <button
               type="button"
               className="icon-button"
-              aria-label="Contact details"
-              aria-haspopup="dialog"
-              aria-expanded={contactInfoOpen}
-              aria-controls="contact-info-panel"
-              onClick={() => setContactInfoOpen(true)}
+              aria-label="Conversation options"
+              aria-haspopup="menu"
+              aria-expanded={Boolean(headerMenu)}
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                setHeaderMenu({
+                  position: getMenuPosition(rect.right, rect.bottom, headerMenuItems.length)
+                });
+              }}
             >
               <MoreHorizontal size={22} />
             </button>
@@ -1380,6 +1422,18 @@ export default function ChatPage() {
       )}
       {actionMenu && (
         <ContextMenu items={messageMenuItems} position={actionMenu.position} onClose={closeActionMenu} />
+      )}
+      {headerMenu && (
+        <ContextMenu items={headerMenuItems} position={headerMenu.position} onClose={closeHeaderMenu} />
+      )}
+      {conversationConfirmationCopy && (
+        <ConfirmDialog
+          {...conversationConfirmationCopy}
+          busy={conversationDeleting}
+          busyLabel="Deleting..."
+          onConfirm={deleteCurrentConversation}
+          onCancel={() => !conversationDeleting && setConversationConfirmation(null)}
+        />
       )}
       {messageConfirmation && (
         <ConfirmDialog

@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, MessageCircleHeart, MoreHorizontal, Pin, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { Bell, MessageCircleHeart, MoreHorizontal, Pin, Plus, RefreshCw, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
-import ConfirmDialog from '../components/ConfirmDialog';
 import ContextMenu, { getMenuPosition } from '../components/ContextMenu';
 import NewChatDialog from '../components/NewChatDialog';
 import ProfilePhotoViewer from '../components/ProfilePhotoViewer';
 import { useAuth } from '../context/AuthContext';
 import { useAuthenticatedApp } from '../context/AuthenticatedAppContext';
-import { api } from '../services/api';
 import {
   readPinnedConversationIds,
   removeUnavailablePinnedConversations,
@@ -73,8 +71,6 @@ export default function ConversationSidebar() {
   const [photoUser, setPhotoUser] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [actionMenu, setActionMenu] = useState(null);
-  const [confirmation, setConfirmation] = useState(null);
-  const [deleting, setDeleting] = useState(false);
   const [pinnedIds, setPinnedIds] = useState(() => new Set());
   const pinStorageKey = `twotalk-pinned-conversations:${user._id}`;
   const pinStorageReady = useRef(false);
@@ -181,32 +177,6 @@ export default function ConversationSidebar() {
     longPressTriggered.current = false;
   }
 
-  function openConfirmation(scope) {
-    setConfirmation({ scope, conversationId: actionMenu?.conversationId });
-  }
-
-  async function deleteConversation() {
-    if (!confirmation) return;
-    setDeleting(true);
-    try {
-      if (confirmation.scope === 'all') {
-        await api.delete('/conversations');
-      } else {
-        await api.delete(`/conversations/${confirmation.conversationId}`, { scope: confirmation.scope });
-      }
-      setConfirmation(null);
-      toast.success(confirmation.scope === 'both'
-        ? 'Conversation deleted for both of you'
-        : 'Conversation deleted for you');
-      refreshConversation().catch((error) => toast.error(`Deleted, but the conversation list could not refresh: ${error.message}`));
-      setActionMenu(null);
-    } catch (error) {
-      toast.error(error.message);
-    } finally {
-      setDeleting(false);
-    }
-  }
-
   const actionItems = [
     {
       label: pinnedIds.has(String(actionMenu?.conversationId)) ? 'Unpin on this device' : 'Pin on this device',
@@ -214,29 +184,8 @@ export default function ConversationSidebar() {
         togglePinned(actionMenu?.conversationId);
         setActionMenu(null);
       }
-    },
-    { label: 'Delete for me', danger: true, onSelect: () => openConfirmation('me') },
-    { label: 'Delete for both', danger: true, onSelect: () => openConfirmation('both') }
-  ];
-  const confirmationCopy = confirmation?.scope === 'both'
-    ? {
-      title: 'Delete for both?',
-      message: 'This will delete the conversation history for both participants. This action cannot be undone.',
-      confirmLabel: 'Delete for both'
     }
-    : confirmation?.scope === 'all'
-      ? {
-        title: 'Delete all conversations?',
-        message: "This will clear all your existing conversations. The other person's history will remain unchanged.",
-        confirmLabel: 'Delete all for me'
-      }
-      : confirmation
-        ? {
-          title: 'Delete conversation for you?',
-          message: 'Are you sure you want to delete this conversation from your account? The other person will still have their messages.',
-          confirmLabel: 'Delete for me'
-        }
-        : null;
+  ];
   const visibleConversations = conversations.filter((conversation) => !conversation.historyHidden);
   const filteredConversations = visibleConversations.filter((conversation) => {
     const query = search.trim().toLocaleLowerCase();
@@ -253,10 +202,12 @@ export default function ConversationSidebar() {
     const conversationId = String(conversation._id);
     const isActive = conversationId === activeConversationId;
     const isPinned = pinnedIds.has(conversationId);
+    const isUnread = conversation.unreadCount > 0;
+    const isOnline = Boolean(conversation.otherUser.isOnline);
     return (
       <article
         key={conversation._id}
-        className={`conversation-card ${isActive ? 'conversation-card-active' : ''} ${isPinned ? 'conversation-card-pinned' : ''}`}
+        className={`conversation-card ${isActive ? 'conversation-card-active' : ''} ${isPinned ? 'conversation-card-pinned' : ''} ${isUnread ? 'conversation-card-unread' : ''} ${isOnline ? 'conversation-card-online' : ''}`}
         onContextMenu={(event) => onConversationContextMenu(conversation, event)}
         onTouchStart={(event) => onConversationTouchStart(conversation, event)}
         onTouchMove={onConversationTouchMove}
@@ -272,7 +223,7 @@ export default function ConversationSidebar() {
         >
           <div className="conversation-card-avatar">
             <Avatar user={conversation.otherUser} size="xl" />
-            <span className={`presence-dot ${conversation.otherUser.isOnline ? 'online' : ''}`} />
+            <span className={`presence-dot ${isOnline ? 'online' : ''}`} />
           </div>
         </button>
         <Link
@@ -284,7 +235,7 @@ export default function ConversationSidebar() {
           <div className="conversation-card-copy">
             <div className="conversation-card-name-row">
               <strong>{conversation.otherUser.displayName}</strong>
-              <span className={`conversation-presence ${conversation.otherUser.isOnline ? 'online-label' : ''}`}>
+              <span className={`conversation-presence ${isOnline ? 'online-label' : ''}`}>
                 {partnerPresence(conversation.otherUser)}
               </span>
             </div>
@@ -295,7 +246,7 @@ export default function ConversationSidebar() {
               {formatConversationTime(conversation.lastMessageAt)}
             </time>
             {isPinned && <span className="conversation-pin-indicator" aria-label="Pinned on this device"><Pin size={13} /></span>}
-            {conversation.unreadCount > 0 && (
+            {isUnread && (
               <span className="conversation-unread-badge" aria-label={`${conversation.unreadCount} unread messages`}>
                 {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
               </span>
@@ -343,23 +294,7 @@ export default function ConversationSidebar() {
         <section className="conversation-list-content" aria-labelledby="conversation-list-title">
           <div className="conversation-list-title-row">
             <div className="conversation-list-title-copy">
-              <span className="eyebrow">PRIVATE MESSAGES</span>
               <h1 id="conversation-list-title">Chats</h1>
-            </div>
-            <div className="conversation-list-action-buttons">
-              <button type="button" className="new-chat-button" onClick={() => setNewChatOpen(true)}>
-                <Plus size={16} /><span>New chat</span>
-              </button>
-              <button
-                type="button"
-                className="delete-all-button"
-                aria-label="Clear all conversations for me"
-                title="Clear all for me"
-                onClick={() => openConfirmation('all')}
-                disabled={!conversations.length || conversationLoading}
-              >
-                <Trash2 size={16} /><span>Clear all</span>
-              </button>
             </div>
           </div>
 
@@ -457,14 +392,15 @@ export default function ConversationSidebar() {
       {actionMenu && (
         <ContextMenu items={actionItems} position={actionMenu.position} onClose={closeMenu} />
       )}
-      {confirmationCopy && (
-        <ConfirmDialog
-          {...confirmationCopy}
-          busy={deleting}
-          onConfirm={deleteConversation}
-          onCancel={() => !deleting && setConfirmation(null)}
-        />
-      )}
+      <button
+        type="button"
+        className="conversation-fab"
+        aria-label="Start a new chat"
+        title="New chat"
+        onClick={() => setNewChatOpen(true)}
+      >
+        <Plus size={24} aria-hidden="true" />
+      </button>
       {newChatOpen && (
         <NewChatDialog
           onClose={() => setNewChatOpen(false)}

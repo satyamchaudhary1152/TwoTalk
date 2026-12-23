@@ -398,7 +398,7 @@
   .conversation-actions-button { height: 38px; margin-right: 7px; }
   .conversation-card-avatar .avatar-xl { width: 50px; height: 50px; font-size: 19px; }
   .conversation-card-name-row { gap: 5px; }
-  .conversation-card-name-row > strong { flex: 1 1 0; font-size: 11px; }
+  .conversation-card-name-row > strong { flex: 0 0 auto; font-size: 11px; }
   .conversation-presence { max-width: 70px; overflow: hidden; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
   .conversation-card-copy p { margin-top: 5px; font-size: 9px; }
   .conversation-card-meta { min-width: 46px; }

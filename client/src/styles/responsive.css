@@ -189,7 +189,7 @@
   }
 
   .conversation-list-content {
-    padding: 14px var(--space-3) calc(164px + env(safe-area-inset-bottom));
+    padding: 14px var(--space-3) calc(96px + env(safe-area-inset-bottom));
   }
 
   .conversation-list-title-row {
@@ -197,6 +197,10 @@
     align-items: stretch;
     gap: 0;
     margin-bottom: 12px;
+  }
+
+  .conversation-list-title-row h1 {
+    margin-top: 0;
   }
 
   .conversation-search {
@@ -231,7 +235,7 @@
 
   .conversation-card,
   .conversation-card-link {
-    min-height: 72px;
+    min-height: 82px;
   }
 
   .conversation-card-link {
